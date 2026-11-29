@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cpd_ci
+          POSTGRES_PASSWORD: cpd_ci
+          POSTGRES_DB: cpd_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cpd_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: cpd_ci
+      PGPASSWORD: cpd_ci
+      PGDATABASE: cpd_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, curl, mbstring, gd, zip, xml
+          tools: composer
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check, every PHP file
+        run: |
+          status=0
+          while IFS= read -r f; do
+            php -l "$f" >/dev/null || { echo "Syntax error in $f"; status=1; }
+          done < <(git ls-files '*.php')
+          exit $status
+
+      - name: Syntax check, shell scripts
+        run: |
+          status=0
+          while IFS= read -r f; do bash -n "$f" || status=1; done < <(git ls-files '*.sh')
+          exit $status
+
+      - name: Build a fresh database (schema + all migrations)
+        run: |
+          sed '/^CREATE DATABASE/,/^\\c /d' database/schema.sql | psql -q -v ON_ERROR_STOP=1
+          PSQL="psql" bash scripts/migrate.sh
+          PSQL="psql" bash scripts/migrate.sh --status | tail -3
+
+      - name: Checks that need no database, and the lockout checks
+        env:
+          TEST_DB_DSN: pgsql:host=localhost;port=5432;dbname=cpd_ci
+          TEST_DB_USER: cpd_ci
+          TEST_DB_PASS: cpd_ci
+        run: php tests/run.php
+
+      - name: Database checks (points cap, duplicates, registration, PMS guard)
+        env:
+          TEST_DB_DSN: pgsql:host=localhost;port=5432;dbname=cpd_ci
+          TEST_DB_USER: cpd_ci
+          TEST_DB_PASS: cpd_ci
+        run: php tests/db_run.php
