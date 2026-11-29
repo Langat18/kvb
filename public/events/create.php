@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token. Please refresh and try again.');
+        \VetBoard\ErrorPage::stop('Invalid security token. Please refresh and try again.');
     }
 
     $data = [
@@ -209,7 +209,7 @@ $providerNameDisplay    = '';
 <title>New Event - Kenya Veterinary Board</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 </head>
 <body class="has-app-sidebar">
@@ -242,9 +242,9 @@ $providerNameDisplay    = '';
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="/assets/js/event-geo-form.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/event-geo-form.js') ?>"></script>
-<script src="/assets/js/session-builder.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/session-builder.js') ?>"></script>
-<script src="/assets/js/quiz-builder.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/quiz-builder.js') ?>"></script>
-<script src="/assets/js/event-form-ui.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/event-form-ui.js') ?>"></script>
+<script src="/assets/js/event-geo-form.js?v=<?= \VetBoard\Assets::version('/assets/js/event-geo-form.js') ?>"></script>
+<script src="/assets/js/session-builder.js?v=<?= \VetBoard\Assets::version('/assets/js/session-builder.js') ?>"></script>
+<script src="/assets/js/quiz-builder.js?v=<?= \VetBoard\Assets::version('/assets/js/quiz-builder.js') ?>"></script>
+<script src="/assets/js/event-form-ui.js?v=<?= \VetBoard\Assets::version('/assets/js/event-form-ui.js') ?>"></script>
 </body>
 </html>

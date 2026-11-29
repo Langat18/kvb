@@ -19,7 +19,7 @@ $user = Auth::user();
 
 if (empty($_GET['token'])) {
     http_response_code(400);
-    die('Invalid event link.');
+    \VetBoard\ErrorPage::stop('Invalid event link.');
 }
 
 $eventModel = new Event();
@@ -27,7 +27,7 @@ $event      = $eventModel->findByViewToken(trim($_GET['token']));
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found.');
+    \VetBoard\ErrorPage::stop('Event not found.');
 }
 
 $participants  = $eventModel->getParticipants((int) $event['id']);

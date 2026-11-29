@@ -65,7 +65,7 @@ class Auth
 
         if (!in_array($user['role'], $roles, true)) {
             http_response_code(403);
-            die('Access denied.');
+            \VetBoard\ErrorPage::stop('Access denied.');
         }
     }
 
@@ -75,7 +75,7 @@ class Auth
 
         if (!self::can($permissionKey)) {
             http_response_code(403);
-            die('Access denied.');
+            \VetBoard\ErrorPage::stop('Access denied.');
         }
     }
 

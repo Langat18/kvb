@@ -21,7 +21,7 @@ Auth::requireLogin();
 $isReviewer = Auth::can('send_pms_points');
 if (!$isReviewer && !Auth::can('manage_events')) {
     http_response_code(403);
-    die('Access denied.');
+    \VetBoard\ErrorPage::stop('Access denied.');
 }
 
 if (empty($_GET['token'])) {
@@ -326,7 +326,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <title>PMS Points - <?= $h($title) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .pp { --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --ok:#15803d; --ok-bg:#ecfdf3; --warn:#a16207; --warn-bg:#fffbeb; --warn-line:#fde68a; --bad:#b91c1c; --bad-bg:#fef2f2; --brand:var(--kvb-green-dark,#14532d); color:var(--ink); font-size:.9rem; line-height:1.5; max-width:1100px; }
 .pp *, .pp *::before, .pp *::after { box-sizing:border-box; }

@@ -19,7 +19,7 @@ Auth::requireLogin();
 
 if (empty($_GET['token'])) {
     http_response_code(400);
-    die('Invalid event link.');
+    \VetBoard\ErrorPage::stop('Invalid event link.');
 }
 
 $eventModel = new Event();
@@ -27,7 +27,7 @@ $event      = $eventModel->findByViewToken(trim($_GET['token']));
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found.');
+    \VetBoard\ErrorPage::stop('Event not found.');
 }
 
 $eventId      = (int) $event['id'];
@@ -181,7 +181,7 @@ $totalPoints = array_sum(array_map('floatval', array_column($rows, 'points_award
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Points by Session — <?= $h($event['title']) ?></title>
-    <link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+    <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
     <style>
         body { padding: 0; background: #f4f6f8; }
         .ps { max-width: 1180px; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem); }

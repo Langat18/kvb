@@ -18,7 +18,7 @@ $user = Auth::user();
 $regNo = strtoupper(trim($_GET['reg_no'] ?? ''));
 if (empty($regNo)) {
     http_response_code(400);
-    die('Invalid link.');
+    \VetBoard\ErrorPage::stop('Invalid link.');
 }
 
 $participantModel = new Participant();
@@ -26,7 +26,7 @@ $participant = $participantModel->findByRegNo($regNo);
 
 if (!$participant) {
     http_response_code(404);
-    die('Participant not found.');
+    \VetBoard\ErrorPage::stop('Participant not found.');
 }
 
 $cadreLabels = (new CadreRepository())->labelMap();

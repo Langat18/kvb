@@ -14,7 +14,7 @@ Auth::requireLogin();
 
 if (empty($_GET['token'])) {
     http_response_code(400);
-    die('Invalid event link.');
+    \VetBoard\ErrorPage::stop('Invalid event link.');
 }
 
 $eventModel = new Event();
@@ -22,7 +22,7 @@ $event      = $eventModel->findByViewToken(trim($_GET['token']));
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found.');
+    \VetBoard\ErrorPage::stop('Event not found.');
 }
 
 $appUrl    = rtrim($_ENV['APP_URL'] ?? 'http://localhost:8000', '/');
@@ -36,7 +36,7 @@ $endDate   = date('d M Y', strtotime($event['end_date']));
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>QR Code <?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?></title>
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }

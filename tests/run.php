@@ -113,5 +113,35 @@ $dead->registrations(['VTC00001']);
 $check('an unreachable PMS trips the pause', $b->isOpen());
 $b->reset();
 
+
+// Error pages: right status, no raw text, no outside "Go back" links, own-link HTML only when asked.
+use VetBoard\ErrorPage;
+$check('expired token is 403', ErrorPage::statusFor('Invalid security token.') === 403);
+$check('missing event is 404', ErrorPage::statusFor('Event not found.') === 404);
+$check('bad link is 400', ErrorPage::statusFor('Invalid link.') === 400);
+$check('token message is explained in plain words', str_contains(ErrorPage::render('Invalid security token.', 403, null), 'refresh the page and try again'));
+$check('message text is escaped', !str_contains(ErrorPage::render('<script>x</script>', 400, null), '<script>x'));
+$check('own link kept when html is asked', str_contains(ErrorPage::render('See <a href="/x">this</a>', 404, null, true), '<a href="/x">this</a>'));
+$check('go back stays on this site', ErrorPage::backLink('https://cpd.example/events/view.php?id=3', 'cpd.example') === '/events/view.php?id=3');
+$check('go back never points outside', ErrorPage::backLink('https://evil.example/x', 'cpd.example') === null && ErrorPage::backLink(null, 'cpd.example') === null);
+$check('asset version is 0 for a missing file and a time for a real one', \VetBoard\Assets::version('/assets/none.css') === 0 && \VetBoard\Assets::version('/assets/css/style.css') > 0);
+
+// Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
+$dsn = getenv('TEST_DB_DSN');
+if ($dsn) {
+    $pdo = new PDO($dsn, getenv('TEST_DB_USER') ?: null, getenv('TEST_DB_PASS') ?: null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $pdo->beginTransaction();
+    $af  = new \VetBoard\PmsAutofill(new \VetBoard\PmsClient('http://127.0.0.1:9', 'x', 1, 1), $pdo);
+    for ($i = 0; $i < 5; $i++) { $af->failedTry('VTC99999', '10.0.0.1'); }
+    $check('5 wrong tries lock that connection out for that number', $af->tooManyTries('VTC99999', '10.0.0.1'));
+    $check('the real person on another connection is NOT locked out', !$af->tooManyTries('VTC99999', '10.0.0.2'));
+    $check('the lock does not spread to another number', !$af->tooManyTries('VTC88888', '10.0.0.1'));
+    for ($i = 0; $i < 40; $i++) { $af->failedTry('VTC77777', '10.1.' . intdiv($i, 4) . '.' . ($i % 4 + 1)); }
+    $check('guessing one number from many connections still ends in a lock', $af->tooManyTries('VTC77777', '10.9.9.9'));
+    $pdo->rollBack();
+} else {
+    echo "  skip lockout checks (no TEST_DB_DSN)\n";
+}
+
 echo $fail === 0 ? "All checks passed.\n" : "$fail check(s) failed.\n";
 exit($fail === 0 ? 0 : 1);
