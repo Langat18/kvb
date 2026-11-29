@@ -10,13 +10,13 @@ Auth::startSession();
 $token = trim($_GET['token'] ?? '');
 if (empty($token)) {
 http_response_code(400);
-die('Invalid link.');
+\VetBoard\ErrorPage::stop('Invalid link.');
 }
 $eventModel = new Event();
 $event      = $eventModel->findByToken($token);
 if (!$event) {
 http_response_code(404);
-die('Event not found or link is invalid.');
+\VetBoard\ErrorPage::stop('Event not found or link is invalid.');
 }
 $startDate = date('d M Y', strtotime($event['start_date']));
 $endDate   = date('d M Y', strtotime($event['end_date']));
@@ -34,7 +34,7 @@ $dayNumber         = (new DateTimeImmutable($event['start_date']))->diff(new Dat
 <title><?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?> - Kenya Veterinary Board</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .public-shell { text-align: center; }
 .choice-buttons { display: flex; flex-direction: column; gap: 1rem; }

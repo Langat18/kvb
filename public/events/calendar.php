@@ -17,7 +17,7 @@ use VetBoard\Event;
 
 if (empty($_GET['token'])) {
     http_response_code(400);
-    die('Invalid event link.');
+    \VetBoard\ErrorPage::stop('Invalid event link.');
 }
 
 $eventModel = new Event();
@@ -25,7 +25,7 @@ $event      = $eventModel->findByToken(trim($_GET['token']));
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found.');
+    \VetBoard\ErrorPage::stop('Event not found.');
 }
 
 $uid = $event['calendar_uid'] ?: ('vetboard-event-' . $event['id']);

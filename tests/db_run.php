@@ -1,0 +1,173 @@
+<?php
+// Checks that need a real PostgreSQL database with the schema loaded.
+//   TEST_DB_DSN='pgsql:host=localhost;port=5432;dbname=cpd_test' TEST_DB_USER=... TEST_DB_PASS=... php tests/db_run.php
+// Everything runs inside one transaction that is rolled back at the end, so nothing is left behind.
+declare(strict_types=1);
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use VetBoard\Database;
+use VetBoard\PmsPointsSender;
+use VetBoard\Registration;
+
+ini_set('error_log', '/dev/null');
+
+$dsn = getenv('TEST_DB_DSN');
+if (!$dsn) {
+    fwrite(STDERR, "Set TEST_DB_DSN (and TEST_DB_USER, TEST_DB_PASS) to run the database checks.\n");
+    exit(2);
+}
+
+// The app reads its connection from the environment; point it at the test database.
+preg_match('/host=([^;]+)/', $dsn, $h);
+preg_match('/port=([^;]+)/', $dsn, $p);
+preg_match('/dbname=([^;]+)/', $dsn, $d);
+$_ENV['DB_HOST']     = $h[1] ?? 'localhost';
+$_ENV['DB_PORT']     = $p[1] ?? '5432';
+$_ENV['DB_NAME']     = $d[1] ?? '';
+$_ENV['DB_USER']     = getenv('TEST_DB_USER') ?: '';
+$_ENV['DB_PASSWORD'] = getenv('TEST_DB_PASS') ?: '';
+
+$pdo  = Database::getInstance()->getPdo();
+$fail = 0;
+$check = static function (string $name, bool $ok) use (&$fail): void {
+    echo ($ok ? '  ok   ' : '  FAIL ') . $name . "\n";
+    if (!$ok) { $fail++; }
+};
+
+/** Runs $fn and returns the SQLSTATE of the database error it caused, or null when it caused none. */
+$sqlstate = static function (callable $fn) use ($pdo): ?string {
+    $pdo->exec('SAVEPOINT t');
+    try {
+        $fn();
+        $pdo->exec('RELEASE SAVEPOINT t');
+
+        return null;
+    } catch (PDOException $e) {
+        $pdo->exec('ROLLBACK TO SAVEPOINT t');
+
+        return (string) $e->getCode();
+    }
+};
+
+$uid   = static fn(): string => bin2hex(random_bytes(6));
+$one   = static function (string $sql, array $args = []) use ($pdo) {
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+
+    return $st->fetchColumn();
+};
+$person = static function (string $reg, string $name = 'Test Person') use ($pdo, $uid): void {
+    $pdo->prepare('INSERT INTO participants (reg_no, name, id_number, email) VALUES (?, ?, ?, ?)')
+        ->execute([$reg, $name, '1234' . random_int(1000, 9999), $uid() . '@example.test']);
+};
+$event = static function () use ($one, $uid): int {
+    return (int) $one(
+        "INSERT INTO events (title, start_date, end_date, token, view_token) VALUES ('Test event', CURRENT_DATE - 5, CURRENT_DATE + 5, ?, ?) RETURNING id",
+        [$uid(), $uid()]
+    );
+};
+$session = static function (int $eventId, string $label, string $points) use ($one): int {
+    return (int) $one(
+        "INSERT INTO event_sessions (event_id, label, start_time, end_time, points) VALUES (?, ?, '08:00', '17:00', ?) RETURNING id",
+        [$eventId, $label, $points]
+    );
+};
+$register = static function (int $eventId, string $reg) use ($one): int {
+    return (int) $one("INSERT INTO registrations (event_id, reg_no, signature_image) VALUES (?, ?, 'data:image/png;base64,AA') RETURNING id", [$eventId, $reg]);
+};
+$signIn = static function (int $registrationId, int $sessionId, string $date) use ($one): int {
+    return (int) $one(
+        "INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'onsite', ?) RETURNING id",
+        [$registrationId, $sessionId, $date]
+    );
+};
+
+$award = new ReflectionMethod(Registration::class, 'awardPointsLocked');
+$award->setAccessible(true);
+$reg = new Registration();
+$pay = static function (int $attendanceId, int $registrationId, int $sessionId) use ($award, $reg): void {
+    $award->invoke($reg, $attendanceId, $registrationId, $sessionId);
+};
+$total = static fn(int $eventId, string $regNo): string => number_format((float) $one('SELECT COALESCE(SUM(points), 0) FROM points_ledger WHERE event_id = ? AND reg_no = ?', [$eventId, $regNo]), 1, '.', '');
+$rows  = static fn(int $eventId, string $regNo): int => (int) $one('SELECT COUNT(*) FROM points_ledger WHERE event_id = ? AND reg_no = ?', [$eventId, $regNo]);
+
+$pdo->beginTransaction();
+try {
+    // ---- Points: the daily cap and the rules around it -------------------------------------
+    $ev = $event();
+    $A  = 'VTC' . random_int(10000, 99999);
+    $B  = 'VTC' . random_int(10000, 99999);
+    $person($A); $person($B);
+    $s1 = $session($ev, 'Morning', '5');
+    $s2 = $session($ev, 'Afternoon', '5');
+    $s3 = $session($ev, 'Evening', '5');
+    $s0 = $session($ev, 'Welcome', '0');
+    $ra = $register($ev, $A);
+    $rb = $register($ev, $B);
+    $day1 = date('Y-m-d');
+    $day2 = date('Y-m-d', strtotime('+1 day'));
+
+    $a1 = $signIn($ra, $s1, $day1); $pay($a1, $ra, $s1);
+    $check('first session pays its points', $total($ev, $A) === '5.0');
+
+    $pay($a1, $ra, $s1);
+    $check('paying the same sign-in again adds nothing', $total($ev, $A) === '5.0' && $rows($ev, $A) === 1);
+
+    $a2 = $signIn($ra, $s2, $day1); $pay($a2, $ra, $s2);
+    $check('second session is cut to stay within 8 a day', $total($ev, $A) === '8.0');
+
+    $a3 = $signIn($ra, $s3, $day1); $pay($a3, $ra, $s3);
+    $check('a third session the same day pays nothing and writes no row', $total($ev, $A) === '8.0' && $rows($ev, $A) === 2);
+
+    $a0 = $signIn($ra, $s0, $day1); $pay($a0, $ra, $s0);
+    $check('a session worth 0 writes no ledger row', $rows($ev, $A) === 2);
+
+    $n1 = $signIn($ra, $s1, $day2); $pay($n1, $ra, $s1);
+    $check('the cap starts again the next day', $total($ev, $A) === '13.0');
+
+    $b1 = $signIn($rb, $s1, $day1); $pay($b1, $rb, $s1);
+    $check('the cap is per person, not shared', $total($ev, $B) === '5.0');
+
+    $check('the database refuses a second ledger row for one sign-in',
+        $sqlstate(static fn() => $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason) VALUES (?, ?, ?, 1, 'dup')")->execute([$a1, $A, $ev])) === '23505');
+
+    // ---- Registration: one per person per event ---------------------------------------------
+    $check('registering twice for the same event is refused by the database',
+        $sqlstate(static fn() => $register($ev, $A)) === '23505');
+    $ev2 = $event();
+    $check('the same person can register for a different event', $sqlstate(static fn() => $register($ev2, $A)) === null);
+    $check('a signature that is not an image is refused', (static function () use ($reg, $ev2, $B): bool {
+        try { $reg->create($ev2, $B, 'not-an-image'); return false; } catch (InvalidArgumentException) { return true; }
+    })());
+
+    // ---- PMS: one live send per person per event --------------------------------------------
+    $send = static fn(string $status, string $pmsReg = 'PMS-X') => $pdo->prepare(
+        "INSERT INTO pms_points_sends (event_id, reg_no, pms_reg_no, activity_number, cpd_points, cpd_hours, status, batch_ref) VALUES (?, ?, ?, 'ACT-1', 5, 5, ?, 'b1')"
+    )->execute([$ev, $B, $pmsReg . $status, $status]);
+    $check('a first send is recorded', $sqlstate(static fn() => $send('sent')) === null);
+    $check('a second live send for the same person and event is refused', $sqlstate(static fn() => $send('pending')) === '23505');
+    $check('a failed send does not block, so it can be retried', $sqlstate(static fn() => $send('failed')) === null);
+    $check('an unknown status is refused', $sqlstate(static fn() => $send('maybe')) === '23514');
+
+    // ---- The PHP rule for a registration number must equal the database rule -----------------
+    $def = (string) $one("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_reg_no_format'");
+    $check('RegNo::ANY is the same rule as the database constraint', str_contains($def, \VetBoard\RegNo::ANY));
+
+    // ---- PMS conflict guard ------------------------------------------------------------------
+    $conf = new ReflectionMethod(PmsPointsSender::class, 'conflicts');
+    $conf->setAccessible(true);
+    $c = static fn(string $name, string $id, array $pmsRec): bool => $conf->invoke(null, $name, $id, $pmsRec);
+    $check('same ID on both sides is no conflict', !$c('Jane Wanjiru', '12 345-678', ['id_passport_number' => '12345678', 'first_name' => 'Someone']));
+    $check('different ID on both sides is a conflict even if the name matches', $c('Jane Wanjiru', '12345678', ['id_passport_number' => '99999999', 'first_name' => 'Jane', 'last_name' => 'Wanjiru']));
+    $check('no ID at PMS and a matching name is no conflict', !$c('Jane Wanjiru', '12345678', ['first_name' => 'Jane', 'last_name' => 'Wanjiru']));
+    $check('no ID at PMS and a different name is a conflict', $c('Jane Wanjiru', '12345678', ['first_name' => 'Peter', 'last_name' => 'Otieno']));
+    $check('no ID at PMS and no name is a conflict', $c('Jane Wanjiru', '12345678', []));
+} finally {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+}
+
+echo $fail === 0 ? "All database checks passed.\n" : "$fail database check(s) failed.\n";
+exit($fail === 0 ? 0 : 1);

@@ -17,7 +17,7 @@ Auth::startSession();
 $token = trim($_GET['token'] ?? '');
 if (empty($token)) {
     http_response_code(400);
-    die('Invalid attendance link.');
+    \VetBoard\ErrorPage::stop('Invalid attendance link.');
 }
 
 $eventModel = new Event();
@@ -25,14 +25,14 @@ $event      = $eventModel->findByToken($token);
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found or link is invalid.');
+    \VetBoard\ErrorPage::stop('Event not found or link is invalid.');
 }
 
 $today = date('Y-m-d');
 if ($today < $event['start_date'] || $today > $event['end_date']) {
     http_response_code(403);
     $msg = $today < $event['start_date'] ? 'This event has not started yet.' : 'This event has ended.';
-    die($msg);
+    \VetBoard\ErrorPage::stop($msg);
 }
 
 function detectSession(array $event, Event $eventModel): array
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     if (($_POST['action'] ?? '') === 'confirm_day') {
@@ -401,7 +401,7 @@ unset(
 <title>Attendance - <?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .method-choice { display: flex; gap: .6rem; margin-bottom: 1rem; }
 .method-choice label {

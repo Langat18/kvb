@@ -113,5 +113,50 @@ $dead->registrations(['VTC00001']);
 $check('an unreachable PMS trips the pause', $b->isOpen());
 $b->reset();
 
+
+// Error pages: right status, no raw text, no outside "Go back" links, own-link HTML only when asked.
+use VetBoard\ErrorPage;
+$check('expired token is 403', ErrorPage::statusFor('Invalid security token.') === 403);
+$check('missing event is 404', ErrorPage::statusFor('Event not found.') === 404);
+$check('bad link is 400', ErrorPage::statusFor('Invalid link.') === 400);
+$check('token message is explained in plain words', str_contains(ErrorPage::render('Invalid security token.', 403, null), 'refresh the page and try again'));
+$check('message text is escaped', !str_contains(ErrorPage::render('<script>x</script>', 400, null), '<script>x'));
+$check('own link kept when html is asked', str_contains(ErrorPage::render('See <a href="/x">this</a>', 404, null, true), '<a href="/x">this</a>'));
+$check('go back stays on this site', ErrorPage::backLink('https://cpd.example/events/view.php?id=3', 'cpd.example') === '/events/view.php?id=3');
+$check('go back never points outside', ErrorPage::backLink('https://evil.example/x', 'cpd.example') === null && ErrorPage::backLink(null, 'cpd.example') === null);
+$check('asset version is 0 for a missing file and a time for a real one', \VetBoard\Assets::version('/assets/none.css') === 0 && \VetBoard\Assets::version('/assets/css/style.css') > 0);
+
+// Registration numbers: one class, each rule named for its job.
+use VetBoard\RegNo;
+$check('plain 4 and 5 digit numbers are valid', RegNo::isValid('1234') && RegNo::isValid('12345'));
+$check('VT numbers with 4 or 5 digits are valid for a lookup', RegNo::isValid('VTA0908') && RegNo::isValid('VTC05339'));
+$check('junk is not valid', !RegNo::isValid('') && !RegNo::isValid('VTD1234') && !RegNo::isValid('vtc05339') && !RegNo::isValid('123') && !RegNo::isValid('123456') && !RegNo::isValid('VTA123'));
+$check('a new registration needs 5 digits after VT', RegNo::isValidNew('VTC05339') && !RegNo::isValidNew('VTC0908') && RegNo::isValidNew('1234'));
+$check('Participant uses the same rules', \VetBoard\Participant::isValidRegNo('VTA0908') && !\VetBoard\Participant::isValidNewRegNo('VTA0908'));
+$check('normalise trims and upper-cases', RegNo::normalise('  vtc05339 ') === 'VTC05339');
+$check('split reads prefix and digits', RegNo::split('vtb 908') === null && RegNo::split('vtb0908') === ['prefix' => 'VTB', 'digits' => '0908'] && RegNo::split('908') === ['prefix' => '', 'digits' => '908'] && RegNo::split('x1') === null);
+$check('level is A, B, C or none', RegNo::level('VTA00617') === 'A' && RegNo::level('VTC1') === 'C' && RegNo::level('1234') === null);
+$check('other spellings keep a typed prefix', \VetBoard\PmsAutofill::variants('VTA908') === ['VTA0908', 'VTA00908']);
+$check('a plain number is tried with every prefix when wide', in_array('VTC00908', \VetBoard\PmsAutofill::variants('908'), true) && in_array('0908', \VetBoard\PmsAutofill::variants('908'), true));
+$check('a plain number is not tried with prefixes when not wide', \VetBoard\PmsAutofill::variants('908', false) === ['0908', '00908']);
+$check('not a number gives no spellings', \VetBoard\PmsAutofill::variants('abc') === []);
+
+// Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
+$dsn = getenv('TEST_DB_DSN');
+if ($dsn) {
+    $pdo = new PDO($dsn, getenv('TEST_DB_USER') ?: null, getenv('TEST_DB_PASS') ?: null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $pdo->beginTransaction();
+    $af  = new \VetBoard\PmsAutofill(new \VetBoard\PmsClient('http://127.0.0.1:9', 'x', 1, 1), $pdo);
+    for ($i = 0; $i < 5; $i++) { $af->failedTry('VTC99999', '10.0.0.1'); }
+    $check('5 wrong tries lock that connection out for that number', $af->tooManyTries('VTC99999', '10.0.0.1'));
+    $check('the real person on another connection is NOT locked out', !$af->tooManyTries('VTC99999', '10.0.0.2'));
+    $check('the lock does not spread to another number', !$af->tooManyTries('VTC88888', '10.0.0.1'));
+    for ($i = 0; $i < 40; $i++) { $af->failedTry('VTC77777', '10.1.' . intdiv($i, 4) . '.' . ($i % 4 + 1)); }
+    $check('guessing one number from many connections still ends in a lock', $af->tooManyTries('VTC77777', '10.9.9.9'));
+    $pdo->rollBack();
+} else {
+    echo "  skip lockout checks (no TEST_DB_DSN)\n";
+}
+
 echo $fail === 0 ? "All checks passed.\n" : "$fail check(s) failed.\n";
 exit($fail === 0 ? 0 : 1);

@@ -14,14 +14,14 @@ Auth::startSession();
 $token = trim($_GET['token'] ?? ($_POST['token'] ?? ''));
 
 if ($token === '') {
-    die('Invalid or missing reset token.');
+    \VetBoard\ErrorPage::stop('Invalid or missing reset token.');
 }
 
 $staffModel = new Staff();
 $tokenRow   = $staffModel->findByResetToken($token);
 
 if (!$tokenRow) {
-    die('This reset link is invalid or has expired. Please request a new one from the <a href="/account/forgot_password.php">forgot password page</a>.');
+    \VetBoard\ErrorPage::stop('This reset link is invalid or has expired. Please request a new one from the <a href="/account/forgot_password.php">forgot password page</a>.', 404, true);
 }
 
 $error   = null;
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     $newPassword     = trim($_POST['new_password'] ?? '');
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <title>Reset Password</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 </head>
 <body>
 <div class="public-page">

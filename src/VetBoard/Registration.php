@@ -235,7 +235,8 @@ class Registration
             $prefixOk = $nameOk = $emailOk = $phoneOk = null;
 
             if ($found) {
-                $expected = preg_match('/^VT([ABC])/', $regNo, $m) ? ['A' => 'bsc', 'B' => 'diploma', 'C' => 'certificate'][$m[1]] : 'surgeon';
+                $level    = RegNo::level($regNo);
+                $expected = $level !== null ? ['A' => 'bsc', 'B' => 'diploma', 'C' => 'certificate'][$level] : 'surgeon';
                 $prefixOk = str_contains(strtolower((string) $category), $expected);
 
                 $typed  = ' ' . preg_replace('/[^a-z]+/', ' ', strtolower($name)) . ' ';
