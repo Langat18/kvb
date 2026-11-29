@@ -13,7 +13,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: cpd_ci
-          POSTGRES_PASSWORD: cpd_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: cpd_ci
         ports: ['5432:5432']
         options: >-
@@ -23,7 +23,6 @@ jobs:
       PGHOST: localhost
       PGPORT: '5432'
       PGUSER: cpd_ci
-      PGPASSWORD: cpd_ci
       PGDATABASE: cpd_ci
     steps:
       - uses: actions/checkout@v4
@@ -61,12 +60,10 @@ jobs:
         env:
           TEST_DB_DSN: pgsql:host=localhost;port=5432;dbname=cpd_ci
           TEST_DB_USER: cpd_ci
-          TEST_DB_PASS: cpd_ci
         run: php tests/run.php
 
       - name: Database checks (points cap, duplicates, registration, PMS guard)
         env:
           TEST_DB_DSN: pgsql:host=localhost;port=5432;dbname=cpd_ci
           TEST_DB_USER: cpd_ci
-          TEST_DB_PASS: cpd_ci
         run: php tests/db_run.php
