@@ -11,5 +11,5 @@ use VetBoard\Auth;
 Auth::startSession();
 Auth::logout();
 
-header('Location: /login.php');
+header('Location: /login');
 exit;

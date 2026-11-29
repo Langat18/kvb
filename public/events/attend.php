@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (($_POST['action'] ?? '') === 'confirm_day') {
-        $back              = '/events/attend.php?token=' . urlencode($token);
+        $back              = '/events/attend?token=' . urlencode($token);
         if (isset($_GET['confirm'])) {
             $back .= '&confirm=1';
         }
@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($regNo) || !Participant::isValidRegNo($regNo)) {
         $_SESSION['attend_error'] = 'Please enter a valid registration number.';
-        header('Location: /events/attend.php?token=' . urlencode($token));
+        header('Location: /events/attend?token=' . urlencode($token));
         exit;
     }
 
@@ -207,7 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $method = $_POST['attendance_method'] ?? '';
         if (!in_array($method, ['onsite', 'virtual'], true)) {
             $_SESSION['attend_error'] = 'Choose on-site or virtual.';
-            header('Location: /events/attend.php?token=' . urlencode($token));
+            header('Location: /events/attend?token=' . urlencode($token));
             exit;
         }
     } else {
@@ -221,20 +221,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$registration) {
         $_SESSION['attend_error'] = 'You are not registered for this event yet. Register first.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 
     $sessionId = $sessionInfo['session_id'];
     if ($sessionId === null) {
         $_SESSION['attend_error'] = 'Sign-in is only open during a session.';
-        header('Location: /events/attend.php?token=' . urlencode($token));
+        header('Location: /events/attend?token=' . urlencode($token));
         exit;
     }
 
     if ($registrationModel->hasSignedSession((int) $registration['id'], $sessionId)) {
         $_SESSION['attend_error'] = 'You have already signed for the ' . ($sessionLabels[$sessionId] ?? $sessionId) . ' session today.';
-        header('Location: /events/attend.php?token=' . urlencode($token));
+        header('Location: /events/attend?token=' . urlencode($token));
         exit;
     }
 
@@ -242,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($registrationModel->deviceSignedDifferentReg($sessionId, $deviceId, (int) $registration['id'])) {
         $_SESSION['attend_error'] = 'This device already signed in someone else for this session. One person per device.';
-        header('Location: /events/attend.php?token=' . urlencode($token));
+        header('Location: /events/attend?token=' . urlencode($token));
         exit;
     }
 
@@ -257,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (time() < $onsiteThresholdTs) {
                     $_SESSION['attend_error'] = 'On-site attendance for the ' . ($sessionLabels[$sessionId] ?? $sessionId) .
                         ' session opens at ' . date('g:i A', $onsiteThresholdTs) . '. Please return then.';
-                    header('Location: /events/attend.php?token=' . urlencode($token));
+                    header('Location: /events/attend?token=' . urlencode($token));
                     exit;
                 }
             }
@@ -267,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($lat === '' || $lng === '') {
                 $_SESSION['attend_error'] = 'Location access is required to sign attendance on-site.';
-                header('Location: /events/attend.php?token=' . urlencode($token));
+                header('Location: /events/attend?token=' . urlencode($token));
                 exit;
             }
 
@@ -312,7 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['attend_flagged']       = $flagged;
             $_SESSION['attend_points_denied'] = $pointsDenied;
             $_SESSION['attend_method']        = 'onsite';
-            header('Location: /events/attend.php?token=' . urlencode($token) . '&done=1');
+            header('Location: /events/attend?token=' . urlencode($token) . '&done=1');
             exit;
 
         } else {
@@ -324,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (time() < $thresholdTs) {
                     $_SESSION['attend_error'] = 'Virtual attendance for the ' . ($sessionLabels[$sessionId] ?? $sessionId) .
                         ' session opens at ' . date('g:i A', $thresholdTs) . '. Please stay connected and return then.';
-                    header('Location: /events/attend.php?token=' . urlencode($token));
+                    header('Location: /events/attend?token=' . urlencode($token));
                     exit;
                 }
             }
@@ -363,14 +363,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['attend_meeting_link']     = $event['meeting_link']     ?? null;
             $_SESSION['attend_meeting_provider'] = $event['meeting_provider'] ?? null;
             $_SESSION['attend_quiz_pending']     = $quizPending;
-            header('Location: /events/attend.php?token=' . urlencode($token) . '&done=1');
+            header('Location: /events/attend?token=' . urlencode($token) . '&done=1');
             exit;
         }
 
     } catch (\Throwable $e) {
         error_log('Attendance error: ' . $e->getMessage());
         $_SESSION['attend_error'] = 'Failed to record attendance. Please try again.';
-        header('Location: /events/attend.php?token=' . urlencode($token));
+        header('Location: /events/attend?token=' . urlencode($token));
         exit;
     }
 }
@@ -460,7 +460,7 @@ unset(
                         <?php endif; ?>
 
                         <?php if ($attendQuizPending): ?>
-                            <a href="/events/quiz.php?token=<?= urlencode($token) ?>&session=<?= urlencode($attendSession) ?>" class="btn btn-ghost">
+                            <a href="/events/quiz?token=<?= urlencode($token) ?>&session=<?= urlencode($attendSession) ?>" class="btn btn-ghost">
                                 Take the Session Quiz to Confirm Your Points
                             </a>
                         <?php endif; ?>
@@ -498,7 +498,7 @@ unset(
         <?php if (!$isRegisteredView && !$isPureOnsite): ?>
             <div class="card" style="padding:1rem 1.25rem;margin-bottom:1rem;">
                 <p style="font-size:.85rem;margin-bottom:.5rem;">Already registered? Enter your registration number to find your meeting link.</p>
-                <form method="GET" action="/events/attend.php" style="display:flex;gap:.5rem;">
+                <form method="GET" action="/events/attend" style="display:flex;gap:.5rem;">
                     <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="text" name="reg_no" placeholder="e.g. 1234 or VTA1234" required style="flex:1;">
                     <button type="submit" class="btn btn-secondary">Find Link</button>

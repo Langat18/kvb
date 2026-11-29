@@ -73,23 +73,23 @@ $dayNumber         = (new DateTimeImmutable($event['start_date']))->diff(new Dat
 <?php endif; ?>
 
 <div class="choice-buttons">
-<a href="/events/register.php?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-register">
+<a href="/events/register?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-register">
                 Register
 <small>First time? Fill in your details to join this event.</small>
 </a>
-<a href="/events/attend.php?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-attend">
+<a href="/events/attend?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-attend">
                 Earn Session Points
 <small>Registered? Earn Session Points.</small>
 </a>
 <?php if ($dayConfirmEnabled): ?>
-<a href="/events/attend.php?token=<?= urlencode($token) ?>&amp;confirm=1" class="choice-btn choice-btn-confirm">
+<a href="/events/attend?token=<?= urlencode($token) ?>&amp;confirm=1" class="choice-btn choice-btn-confirm">
                 Day <?= (int) $dayNumber ?> Confirmation
 <small>Registered? Confirm you are here today.</small>
 </a>
 <?php endif; ?>
 </div>
 <p style="margin-top:1.5rem;font-size:.78rem;">
-<a href="/points/mylookup.php" style="color:var(--text-muted);">Check my CPD points</a>
+<a href="/points/mylookup" style="color:var(--text-muted);">Check my CPD points</a>
 </p>
 </div>
 </div>

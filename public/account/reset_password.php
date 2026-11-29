@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="card">
             <?php if ($success): ?>
                 <div class="alert alert-success">Password reset successfully.</div>
-                <a href="/login.php" class="btn btn-primary btn-block">Log In</a>
+                <a href="/login" class="btn btn-primary btn-block">Log In</a>
             <?php else: ?>
                 <?php if ($error): ?>
                     <div class="alert alert-danger"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>

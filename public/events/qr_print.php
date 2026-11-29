@@ -26,7 +26,7 @@ if (!$event) {
 }
 
 $appUrl    = rtrim($_ENV['APP_URL'] ?? 'http://localhost:8000', '/');
-$choiceUrl = $appUrl . '/events/choice.php?token=' . urlencode($event['token']);
+$choiceUrl = $appUrl . '/events/choice?token=' . urlencode($event['token']);
 $startDate = date('d M Y', strtotime($event['start_date']));
 $endDate   = date('d M Y', strtotime($event['end_date']));
 ?>

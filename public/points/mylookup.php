@@ -101,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
         </div>
         <p style="text-align:center;margin-top:var(--space-4);">
-            <a href="/points/mylookup.php" style="color:var(--kvb-green-dark);font-size:var(--fs-base);">Check another record</a>
+            <a href="/points/mylookup" style="color:var(--kvb-green-dark);font-size:var(--fs-base);">Check another record</a>
         </p>
     <?php else: ?>
         <div class="card">

@@ -141,6 +141,24 @@ $check('a plain number is tried with every prefix when wide', in_array('VTC00908
 $check('a plain number is not tried with prefixes when not wide', \VetBoard\PmsAutofill::variants('908', false) === ['0908', '00908']);
 $check('not a number gives no spellings', \VetBoard\PmsAutofill::variants('abc') === []);
 
+// Attendee pages go straight to the clean address. A link, redirect or QR URL that ends in .php costs a second
+// request (Apache redirects it), and thousands of people use these pages at the same moment.
+$root = dirname(__DIR__);
+$attendeeFiles = ['public/events/attend.php', 'public/events/choice.php', 'public/events/register.php', 'public/events/quiz.php',
+    'public/points/mylookup.php', 'public/account/forgot_password.php', 'public/account/reset_password.php', 'public/logout.php',
+    'public/events/view.php', 'public/events/qr_print.php'];
+$slow = [];
+foreach ($attendeeFiles as $f) {
+    foreach (file($root . '/' . $f) as $i => $line) {
+        if (preg_match('~(Location: |href="|\$appUrl \. \'|fetch\(\')/(events/(attend|register|quiz|choice|lookup)|points/mylookup|login)\.php~', $line)) {
+            $slow[] = $f . ':' . ($i + 1);
+        }
+    }
+}
+$check('attendee pages link and redirect to clean addresses (no .php hop)' . ($slow ? ' - ' . implode(', ', array_slice($slow, 0, 4)) : ''), $slow === []);
+$check('a favicon exists, so browsers do not ask for it again and again', is_file($root . '/public/favicon.ico') && filesize($root . '/public/favicon.ico') > 100);
+$check('the images and icons are cached by browsers for a week', str_contains((string) file_get_contents($root . '/public/.htaccess'), 'max-age=604800'));
+
 // Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
 $dsn = getenv('TEST_DB_DSN');
 if ($dsn) {
