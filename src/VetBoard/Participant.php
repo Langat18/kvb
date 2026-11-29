@@ -206,6 +206,11 @@ class Participant
                 }
             }
 
+            if ($newRegNo !== $oldRegNo && $this->pmsHoldsPoints($oldRegNo)) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'message' => 'Points for ' . $oldRegNo . ' have already been sent to PMS, so the registration number cannot be changed here. Other details can still be edited.', 'reg_no' => $oldRegNo];
+            }
+
             $dupEmail = $this->pdo->prepare('SELECT reg_no FROM participants WHERE email = :e AND reg_no <> :r');
             $dupEmail->execute([':e' => $email, ':r' => $oldRegNo]);
             $other = $dupEmail->fetchColumn();
@@ -264,6 +269,15 @@ class Participant
 
             return ['ok' => false, 'message' => 'A database error stopped this change. Nothing was changed.', 'reg_no' => $oldRegNo];
         }
+    }
+
+    /** True when points for this number were sent to PMS (or may have been): changing the number would orphan that record. */
+    public function pmsHoldsPoints(string $regNo): bool
+    {
+        $stmt = $this->pdo->prepare("SELECT EXISTS (SELECT 1 FROM pms_points_sends WHERE reg_no = :r AND status <> 'failed')");
+        $stmt->execute([':r' => strtoupper(trim($regNo))]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
     public function leaderboardCount(string $search = ''): int
