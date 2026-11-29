@@ -150,6 +150,51 @@ try {
     $check('a failed send does not block, so it can be retried', $sqlstate(static fn() => $send('failed')) === null);
     $check('an unknown status is refused', $sqlstate(static fn() => $send('maybe')) === '23514');
 
+    // ---- Staff register a person on their behalf ----------------------------------------------------
+    $port = random_int(18000, 18900);
+    $mock = proc_open(['php', '-S', '127.0.0.1:' . $port, __DIR__ . '/support/mock_pms.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+    for ($i = 0; $i < 30; $i++) { if (@fsockopen('127.0.0.1', $port)) { break; } usleep(100000); }
+    $pdo->exec("INSERT INTO integration_settings (setting_key, setting_value) VALUES ('pms_registration_autofill', 'on') ON CONFLICT (setting_key) DO UPDATE SET setting_value = 'on'");
+
+    $roleId  = (int) $one('SELECT id FROM roles ORDER BY id LIMIT 1');
+    $staffId = (int) $one("INSERT INTO staff (name, email, password_hash, role_id) VALUES ('Test Staff', ?, 'x', ?) RETURNING id", [$uid() . '@staff.test', $roleId]);
+    $evS     = $event();
+    $svc     = new \VetBoard\StaffRegistration($pdo, null, null, new \VetBoard\PmsAutofill(new \VetBoard\PmsClient('http://127.0.0.1:' . $port, 'test', 3, 2), $pdo));
+    $reg1    = static fn(array $over = []): array => array_merge(['reg_no' => 'VTC90001', 'name' => 'Walk In', 'id_number' => '31 234-567', 'email' => $uid() . '@w.test', 'phone' => '0711000000', 'note' => 'No ID on the KVB register, checked ID card'], $over);
+
+    $r = $svc->register($evS, $reg1(), $staffId, '10.0.0.5');
+    $check('staff can register a new person', $r['ok'] === true);
+    $row = $pdo->query("SELECT registered_by_staff_id, staff_note, signature_image FROM registrations WHERE event_id = $evS AND reg_no = 'VTC90001'")->fetch();
+    $check('the record keeps who registered them and why', (int) $row['registered_by_staff_id'] === $staffId && str_contains((string) $row['staff_note'], 'checked ID card'));
+    $check('the person now exists with the ID typed', (string) $one("SELECT id_number FROM participants WHERE reg_no = 'VTC90001'") === '31 234-567');
+    $check('registering the same person again is refused', $svc->register($evS, $reg1(), $staffId, '10.0.0.5')['ok'] === false);
+
+    $r = $svc->register($evS, $reg1(['reg_no' => 'VTC90002', 'id_number' => '12345678', 'email' => $uid() . '@w.test', 'note' => 'ok']), $staffId, '10.0.0.5');
+    $check('a missing or very short reason is refused', $r['ok'] === false && str_contains($r['message'], 'why'));
+    $check('a bad registration number is refused', $svc->register($evS, $reg1(['reg_no' => 'XYZ12']), $staffId, '10.0.0.5')['ok'] === false);
+    $check('a bad email is refused', $svc->register($evS, $reg1(['reg_no' => 'VTC90003', 'email' => 'nope']), $staffId, '10.0.0.5')['ok'] === false);
+    $check('a legacy 4-digit VT number is allowed for staff', $svc->register($evS, $reg1(['reg_no' => 'VTC0857', 'id_number' => '22222222', 'email' => $uid() . '@w.test']), $staffId, '10.0.0.5')['ok'] === true);
+
+    // Someone already in the system: the ID must match, and the details on file are kept.
+    $E = 'VTC' . random_int(10000, 99999);
+    $person($E, 'On File Name');
+    $fileId = (string) $one('SELECT id_number FROM participants WHERE reg_no = ?', [$E]);
+    $bad = $svc->register($evS, $reg1(['reg_no' => $E, 'id_number' => '00000000', 'name' => 'Someone Else']), $staffId, '10.0.0.5');
+    $check('an existing person with a different ID is refused and not registered', $bad['ok'] === false && (int) $one('SELECT COUNT(*) FROM registrations WHERE event_id = ? AND reg_no = ?', [$evS, $E]) === 0);
+    $good = $svc->register($evS, $reg1(['reg_no' => strtolower($E), 'id_number' => substr($fileId, 0, 4) . '-' . substr($fileId, 4), 'name' => 'Typed Differently']), $staffId, '10.0.0.5');
+    $check('an existing person with the same ID is registered', $good['ok'] === true);
+    $check('the name on file is kept, not the one typed', (string) $one('SELECT name FROM participants WHERE reg_no = ?', [$E]) === 'On File Name');
+
+    // The KVB register takes precedence: a number it holds for a different ID is refused.
+    $held = $svc->register($evS, $reg1(['reg_no' => 'VTC91111', 'id_number' => '11111111', 'email' => $uid() . '@w.test']), $staffId, '10.0.0.5');
+    $check('a number the KVB register holds for another ID is refused', $held['ok'] === false && str_contains($held['message'], 'KVB register'));
+    $same = $svc->register($evS, $reg1(['reg_no' => 'VTC91111', 'id_number' => '99999999', 'email' => $uid() . '@w.test']), $staffId, '10.0.0.5');
+    $check('the same number with the matching ID is allowed', $same['ok'] === true);
+    $check('a refused attempt leaves no half-made person', (int) $one("SELECT COUNT(*) FROM participants WHERE reg_no = 'VTC90003'") === 0);
+
+    proc_terminate($mock);
+    proc_close($mock);
+
     // ---- A number cannot be changed once points went to PMS ----------------------------------------
     $pt = new \VetBoard\Participant();
     $C  = 'VTC' . random_int(10000, 99999);
