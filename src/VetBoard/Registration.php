@@ -227,7 +227,7 @@ class Registration
             }
 
             $regNo = strtoupper(trim($regNo));
-            $r     = (new PmsClient(null, null, 3, 2))->registration($regNo);
+            $r     = (new PmsClient(null, null, 3, 2, new PmsBreaker()))->registration($regNo);
             $found = $r['status'] === PmsClient::FOUND && is_array($r['data']);
             $data  = $found ? $r['data'] : [];
 

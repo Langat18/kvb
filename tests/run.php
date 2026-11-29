@@ -77,5 +77,41 @@ $check('page size form carries filters but not page or size', $pg->carried() ===
 $ps = new Paginator(900, ['pg' => '2', 'ps' => '50'], 'pg', 'ps');
 $check('custom parameter names work (several lists on one page)', $ps->page === 2 && $ps->perPage === 50 && str_contains($ps->url(3), 'pg=3'));
 
+
+// The pause on PMS calls (so a failing PMS cannot hold every web worker).
+$bf = sys_get_temp_dir() . '/cpd_pms_breaker_test_' . getmypid();
+$b  = new \VetBoard\PmsBreaker($bf);
+$b->reset();
+$check('breaker starts closed', !$b->isOpen());
+$b->trip(30, 1000);
+$check('breaker is open after a trip', $b->isOpen(1010));
+$check('breaker closes when the time is up', !$b->isOpen(1031));
+$b->reset();
+$check('breaker reset closes it', !$b->isOpen(1010));
+
+$settle = new ReflectionMethod(\VetBoard\PmsClient::class, 'settle'); $settle->setAccessible(true);
+$mk = static fn(string $st, int $http): array => ['status' => $st, 'data' => null, 'message' => null, 'http' => $http, 'ms' => 1];
+$c  = new \VetBoard\PmsClient('https://pms.invalid', 'x', 5, 3, $b);
+$settle->invoke($c, ['A' => $mk('unavailable', 401), 'B' => $mk('unavailable', 401)]);
+$check('a refused token pauses PMS for about two minutes', $b->isOpen(time() + 100) && !$b->isOpen(time() + 130));
+$settle->invoke($c, ['A' => $mk('found', 200)]);
+$check('a real answer lifts the pause', !$b->isOpen());
+$settle->invoke($c, ['A' => $mk('unavailable', 0)]);
+$check('no answer pauses PMS briefly', $b->isOpen(time() + 10) && !$b->isOpen(time() + 20));
+$settle->invoke($c, ['A' => $mk('not_found', 404)]);
+$check('not found is a real answer and lifts the pause', !$b->isOpen());
+
+$b->trip(60);
+$t0 = microtime(true);
+$r  = $c->registrations(['VTC00001']);
+$check('while paused, a lookup answers at once without calling PMS', (microtime(true) - $t0) < 0.2 && $r['VTC00001']['status'] === 'unavailable' && str_contains((string) $r['VTC00001']['message'], 'paused'));
+$check('while paused, a single lookup is skipped too', $c->registration('VTC00001')['status'] === 'unavailable' && (microtime(true) - $t0) < 0.4);
+$b->reset();
+
+$dead = new \VetBoard\PmsClient('http://127.0.0.1:9', 'x', 2, 1, $b);
+$dead->registrations(['VTC00001']);
+$check('an unreachable PMS trips the pause', $b->isOpen());
+$b->reset();
+
 echo $fail === 0 ? "All checks passed.\n" : "$fail check(s) failed.\n";
 exit($fail === 0 ? 0 : 1);
