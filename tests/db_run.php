@@ -192,6 +192,14 @@ try {
     $check('the same number with the matching ID is allowed', $same['ok'] === true);
     $check('a refused attempt leaves no half-made person', (int) $one("SELECT COUNT(*) FROM participants WHERE reg_no = 'VTC90003'") === 0);
 
+    $recent = $svc->recentForEvent($evS, 10);
+    $check('the side-panel list shows staff registrations, newest first, with who and why', count($recent) === 4 && $recent[0]['reg_no'] === 'VTC91111' && $recent[0]['staff_name'] === 'Test Staff' && str_contains((string) $recent[0]['staff_note'], 'checked ID card'));
+    $check('the count matches', $svc->countForEvent($evS) === 4 && $svc->countForEvent($evS + 99999) === 0);
+    $check('the list respects its limit', count($svc->recentForEvent($evS, 2)) === 2);
+    $selfEv = $event();
+    $register($selfEv, $A);
+    $check('people who registered themselves are not in the staff list', $svc->recentForEvent($selfEv) === [] && $svc->countForEvent($selfEv) === 0);
+
     proc_terminate($mock);
     proc_close($mock);
 
