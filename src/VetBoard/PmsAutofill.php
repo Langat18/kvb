@@ -19,7 +19,7 @@ final class PmsAutofill
     public function __construct(?PmsClient $client = null, ?PDO $pdo = null)
     {
         $this->pdo    = $pdo ?? Database::getInstance()->getPdo();
-        $this->client = $client ?? new PmsClient(null, null, 6, 3);
+        $this->client = $client ?? new PmsClient(null, null, 6, 3, new PmsBreaker());
     }
 
     public function enabled(): bool
