@@ -19,7 +19,7 @@ class Participant
     // legacy 4-digit VT-prefixed format and the current 5-digit format
     public static function isValidRegNo(string $regNo): bool
     {
-        return (bool) preg_match('/^(\d{4,5}|VT[ABC]\d{4,5})$/', $regNo);
+        return RegNo::isValid($regNo);
     }
 
     // Strict check enforced only when creating a NEW registration. VT-
@@ -27,7 +27,7 @@ class Participant
     // VTCXXXXX); the plain 4-digit numeric format is unchanged.
     public static function isValidNewRegNo(string $regNo): bool
     {
-        return (bool) preg_match('/^(\d{4,5}|VT[ABC]\d{5})$/', $regNo);
+        return RegNo::isValidNew($regNo);
     }
 
     // $pmsConfirmed: the KVB register holds this exact number, so its own spelling (for example VTC0857) is accepted.

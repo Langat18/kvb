@@ -150,6 +150,10 @@ try {
     $check('a failed send does not block, so it can be retried', $sqlstate(static fn() => $send('failed')) === null);
     $check('an unknown status is refused', $sqlstate(static fn() => $send('maybe')) === '23514');
 
+    // ---- The PHP rule for a registration number must equal the database rule -----------------
+    $def = (string) $one("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_reg_no_format'");
+    $check('RegNo::ANY is the same rule as the database constraint', str_contains($def, \VetBoard\RegNo::ANY));
+
     // ---- PMS conflict guard ------------------------------------------------------------------
     $conf = new ReflectionMethod(PmsPointsSender::class, 'conflicts');
     $conf->setAccessible(true);

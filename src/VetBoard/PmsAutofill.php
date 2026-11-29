@@ -61,13 +61,14 @@ final class PmsAutofill
      */
     public static function variants(string $reg, bool $wide = true): array
     {
-        $reg = strtoupper(trim($reg));
-        if (!preg_match('/^(VT[ABC])?(\d{1,5})$/', $reg, $m)) {
+        $reg   = RegNo::normalise($reg);
+        $split = RegNo::split($reg);
+        if ($split === null) {
             return [];
         }
 
-        $d      = ltrim($m[2], '0') ?: '0';
-        $prefix = $m[1];
+        $d      = ltrim($split['digits'], '0') ?: '0';
+        $prefix = $split['prefix'];
         $pad4   = str_pad($d, 4, '0', STR_PAD_LEFT);
         $pad5   = str_pad($d, 5, '0', STR_PAD_LEFT);
 
