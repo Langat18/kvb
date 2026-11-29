@@ -16,9 +16,12 @@ final class PmsClient
     private ?string $token;
     private int $timeout;
     private int $connectTimeout;
+    private ?PmsBreaker $breaker;
 
-    public function __construct(?string $base = null, ?string $token = null, ?int $timeout = null, ?int $connectTimeout = null)
+    /** $breaker: pass one on pages a visitor is waiting on, so a failing PMS is skipped quickly instead of waited for. */
+    public function __construct(?string $base = null, ?string $token = null, ?int $timeout = null, ?int $connectTimeout = null, ?PmsBreaker $breaker = null)
     {
+        $this->breaker        = $breaker;
         $this->base           = rtrim($base ?? (string) self::setting('PMS_API_BASE', self::DEFAULT_BASE), '/');
         $this->token          = $token ?? self::setting('PMS_API_TOKEN');
         $this->timeout        = max(1, $timeout ?? (int) self::setting('PMS_API_TIMEOUT', '5'));
@@ -53,6 +56,14 @@ final class PmsClient
             return $out;
         }
 
+        if ($this->breaker !== null && $this->breaker->isOpen()) {
+            foreach ($regNos as $r) {
+                $out[$r] = $this->result(self::UNAVAILABLE, null, 'PMS lookups are paused for a moment after a failure', 0, 0);
+            }
+
+            return $out;
+        }
+
         $secure = str_starts_with($this->base, 'https://');
         $mh     = curl_multi_init();
         // A fixed number of connections is kept busy and reused, so the secure handshake is paid once, not per lookup.
@@ -66,7 +77,7 @@ final class PmsClient
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_PROTOCOLS      => $secure ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS),
                 CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
-                CURLOPT_TIMEOUT        => 20,
+                CURLOPT_TIMEOUT        => $this->timeout,
                 CURLOPT_ENCODING       => '',
                 CURLOPT_TCP_KEEPALIVE  => 1,
                 CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $this->token, 'Accept: application/json', 'User-Agent: KVB-CPD-Attendance/1.0'],
@@ -106,8 +117,28 @@ final class PmsClient
         }
 
         curl_multi_close($mh);
+        $this->settle($out);
 
         return $out;
+    }
+
+    /** Pauses PMS calls after a refusal or no answer, and lifts the pause on any real answer. */
+    private function settle(array $results): void
+    {
+        if ($this->breaker === null || !$results) {
+            return;
+        }
+
+        $statuses = array_column($results, 'status');
+
+        if (array_intersect($statuses, [self::FOUND, self::NOT_FOUND])) {
+            $this->breaker->reset();
+
+            return;
+        }
+
+        $refused = array_filter($results, static fn(array $r): bool => in_array((int) $r['http'], [401, 403], true));
+        $this->breaker->trip(count($refused) === count($results) ? 120 : 15);
     }
 
     public function provider(string $accredNum): array
@@ -193,6 +224,22 @@ final class PmsClient
     }
 
     private function request(string $path, array $params, int $timeout): array
+    {
+        if ($this->breaker !== null && $this->token !== null && $this->safeBase()) {
+            if ($this->breaker->isOpen()) {
+                return $this->result(self::UNAVAILABLE, null, 'PMS lookups are paused for a moment after a failure', 0, 0);
+            }
+
+            $r = $this->requestLive($path, $params, $timeout);
+            $this->settle([$r]);
+
+            return $r;
+        }
+
+        return $this->requestLive($path, $params, $timeout);
+    }
+
+    private function requestLive(string $path, array $params, int $timeout): array
     {
         if ($this->token === null || !$this->safeBase()) {
             return $this->result(self::UNAVAILABLE, null, 'PMS API is not configured', 0, 0);

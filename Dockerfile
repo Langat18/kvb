@@ -56,6 +56,8 @@ WORKDIR /var/www/html
 COPY --from=builder /var/www/html /var/www/html
 
 COPY docker/apache/cpd.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/apache/cpd-limits.conf /etc/apache2/conf-available/cpd-limits.conf
+RUN a2enconf cpd-limits
 
 RUN chown -R www-data:www-data /var/www/html \
     && find /var/www/html -type d -exec chmod 755 {} \; \
