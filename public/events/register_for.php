@@ -56,6 +56,10 @@ $error   = $_SESSION['reg_for_error']   ?? null;
 $form    = $_SESSION['reg_for_form']    ?? [];
 unset($_SESSION['reg_for_success'], $_SESSION['reg_for_error'], $_SESSION['reg_for_form']);
 
+$staffSvc = new StaffRegistration();
+$recent   = $staffSvc->recentForEvent((int) $event['id'], 8);
+$total    = $staffSvc->countForEvent((int) $event['id']);
+
 $h   = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $val = static fn(string $k): string => $h($form[$k] ?? '');
 
@@ -94,6 +98,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
     <?php if ($success): ?><div class="alert alert-success"><?= $h($success) ?></div><?php endif; ?>
     <?php if ($error): ?><div class="alert alert-danger"><?= $h($error) ?></div><?php endif; ?>
 
+    <div class="sf-layout">
     <section class="sf-card">
         <div class="sf-card-h"><h2>Person details</h2></div>
         <form method="POST" action="<?= $h('/events/register_for.php?token=' . urlencode($token)) ?>" class="sf-card-b" autocomplete="off">
@@ -132,6 +137,30 @@ require __DIR__ . '/../templates/sidebar_data.php';
             </div>
         </form>
     </section>
+
+    <aside class="sf-card">
+        <div class="sf-card-h">
+            <h2>Registered by staff</h2>
+            <span class="sf-count"><?= (int) $total ?></span>
+        </div>
+        <?php if (!$recent): ?>
+            <p class="sf-empty">No one yet for this event.</p>
+        <?php else: ?>
+            <ul class="sf-list">
+                <?php foreach ($recent as $r): ?>
+                    <li>
+                        <div class="sf-li-top"><strong><?= $h($r['reg_no']) ?></strong><span><?= $h(date('j M, H:i', strtotime((string) $r['registered_at']))) ?></span></div>
+                        <div class="sf-li-name"><?= $h($r['name']) ?></div>
+                        <div class="sf-li-note"><?= $h($r['staff_note']) ?><?= $r['staff_name'] ? ' · ' . $h($r['staff_name']) : '' ?></div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php if ($total > count($recent)): ?>
+                <p class="sf-more">Showing the latest <?= count($recent) ?> of <?= (int) $total ?>.</p>
+            <?php endif; ?>
+        <?php endif; ?>
+    </aside>
+    </div>
 </div>
 </div>
 </body>

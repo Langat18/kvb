@@ -118,6 +118,37 @@ final class StaffRegistration
         return ['ok' => true, 'message' => $regNo . ' is now registered for this event.', 'reg_no' => $regNo];
     }
 
+    /**
+     * The people staff registered for this event, newest first.
+     * @return list<array{reg_no: string, name: string, staff_name: ?string, staff_note: ?string, registered_at: string}>
+     */
+    public function recentForEvent(int $eventId, int $limit = 10): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT r.reg_no, p.name, s.name AS staff_name, r.staff_note, r.registered_at
+             FROM registrations r
+             JOIN participants p ON p.reg_no = r.reg_no
+             LEFT JOIN staff s ON s.id = r.registered_by_staff_id
+             WHERE r.event_id = :e AND r.staff_note IS NOT NULL
+             ORDER BY r.registered_at DESC, r.id DESC
+             LIMIT :n'
+        );
+        $stmt->bindValue(':e', $eventId, PDO::PARAM_INT);
+        $stmt->bindValue(':n', max(1, $limit), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /** Number of people staff registered for this event. */
+    public function countForEvent(int $eventId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM registrations WHERE event_id = :e AND staff_note IS NOT NULL');
+        $stmt->execute([':e' => $eventId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @return array{ok: false, message: string} */
     private function fail(string $message): array
     {

@@ -1307,13 +1307,14 @@ input, select, textarea { border-radius: 10px; }
 }
 
 /* Staff form page (register a person): same look as the other staff pages, two columns, one on a phone. */
-.sf { color: var(--text-main); font-size: .9rem; line-height: 1.5; max-width: 760px; }
+.sf { color: var(--text-main); font-size: .9rem; line-height: 1.5; }
 .sf *, .sf *::before, .sf *::after { box-sizing: border-box; }
 .sf-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 .sf-head h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
 .sf-head p { margin: .2rem 0 0; color: var(--text-muted); font-size: .875rem; }
 .sf-card { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.04); overflow: hidden; }
-.sf-card-h { padding: .85rem 1.25rem; border-bottom: 1px solid var(--line, #e2e8f0); background: #f8fafc; }
+.sf-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.sf-card-h { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .85rem 1.25rem; border-bottom: 1px solid var(--line, #e2e8f0); background: #f8fafc; }
 .sf-card-h h2 { margin: 0; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .sf-card-b { padding: 1.25rem; }
 .sf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
@@ -1331,3 +1332,14 @@ input, select, textarea { border-radius: 10px; }
   .sf-card-b { padding: 1rem; }
   .sf-actions .btn { width: 100%; }
 }
+.sf-count { min-width: 1.6rem; padding: .05rem .5rem; border-radius: 999px; background: #ecfdf3; border: 1px solid #bbf7d0; color: #15803d; font-size: .75rem; font-weight: 700; text-align: center; }
+.sf-list { list-style: none; margin: 0; padding: 0; }
+.sf-list li { padding: .8rem 1.25rem; border-bottom: 1px solid var(--line, #e2e8f0); }
+.sf-list li:last-child { border-bottom: 0; }
+.sf-li-top { display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; }
+.sf-li-top span { color: var(--text-muted); font-size: .78rem; white-space: nowrap; }
+.sf-li-name { font-size: .9rem; }
+.sf-li-note { margin-top: .15rem; font-size: .8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.sf-empty, .sf-more { margin: 0; padding: 1rem 1.25rem; font-size: .85rem; color: var(--text-muted); }
+.sf-more { border-top: 1px solid var(--line, #e2e8f0); font-size: .78rem; }
+@media (max-width: 900px) { .sf-layout { grid-template-columns: minmax(0, 1fr); } }
