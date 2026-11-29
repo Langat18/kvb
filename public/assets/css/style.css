@@ -1305,3 +1305,29 @@ input, select, textarea { border-radius: 10px; }
     .form-actionbar-note { flex: 1 0 100%; }
     .form-actionbar .btn { flex: 1; }
 }
+
+/* Staff form page (register a person): same look as the other staff pages, two columns, one on a phone. */
+.sf { color: var(--text-main); font-size: .9rem; line-height: 1.5; max-width: 760px; }
+.sf *, .sf *::before, .sf *::after { box-sizing: border-box; }
+.sf-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.sf-head h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
+.sf-head p { margin: .2rem 0 0; color: var(--text-muted); font-size: .875rem; }
+.sf-card { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.04); overflow: hidden; }
+.sf-card-h { padding: .85rem 1.25rem; border-bottom: 1px solid var(--line, #e2e8f0); background: #f8fafc; }
+.sf-card-h h2 { margin: 0; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.sf-card-b { padding: 1.25rem; }
+.sf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
+.sf-wide { grid-column: 1 / -1; }
+.sf-field label { display: block; margin-bottom: .35rem; font-size: .85rem; font-weight: 600; }
+.sf-field .req { color: #b91c1c; }
+.sf-field input { width: 100%; min-height: 44px; padding: .55rem .8rem; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: .95rem; background: #fff; color: inherit; }
+.sf-field input:focus { outline: 2px solid var(--kvb-green-dark, #14532d); outline-offset: 1px; border-color: transparent; }
+.sf-field small { display: block; margin-top: .35rem; font-size: .8rem; color: var(--text-muted); }
+.sf-actions { display: flex; justify-content: flex-end; margin-top: 1.25rem; }
+.sf-actions .btn { min-width: 9rem; }
+@media (max-width: 640px) {
+  .sf-grid { grid-template-columns: minmax(0, 1fr); }
+  .sf-head h1 { font-size: 1.25rem; }
+  .sf-card-b { padding: 1rem; }
+  .sf-actions .btn { width: 100%; }
+}

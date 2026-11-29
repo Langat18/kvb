@@ -58,6 +58,16 @@ unset($_SESSION['reg_for_success'], $_SESSION['reg_for_error'], $_SESSION['reg_f
 
 $h   = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $val = static fn(string $k): string => $h($form[$k] ?? '');
+
+$viewUrl     = '/events/view.php?token=' . urlencode($token);
+$breadcrumbs = [
+    ['label' => 'Dashboard', 'url' => '/index.php'],
+    ['label' => 'Events', 'url' => '/events/index.php'],
+    ['label' => $event['title'], 'url' => $viewUrl],
+    ['label' => 'Register a person', 'url' => null],
+];
+
+require __DIR__ . '/../templates/sidebar_data.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -66,66 +76,62 @@ $val = static fn(string $k): string => $h($form[$k] ?? '');
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Register a person - <?= $h($event['title']) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 </head>
 <body class="has-app-sidebar">
 <?php require __DIR__ . '/../templates/nav.php'; ?>
 <div class="page-with-sidebar">
-<div class="form-page">
-    <div class="app-page-hero">
+<div class="sf">
+    <div class="sf-head">
         <div>
             <h1>Register a person</h1>
-            <p><?= $h($event['title']) ?></p>
+            <p>For people who cannot use the public form.</p>
         </div>
+        <a href="<?= $h($viewUrl) ?>" class="btn btn-ghost">Back to event</a>
     </div>
 
     <?php if ($success): ?><div class="alert alert-success"><?= $h($success) ?></div><?php endif; ?>
     <?php if ($error): ?><div class="alert alert-danger"><?= $h($error) ?></div><?php endif; ?>
 
-    <div class="alert alert-info">
-        For someone who cannot get through the public registration form, for example when the KVB register holds no ID
-        number for them. Check their ID document yourself. If they are already in the system, the ID must match the one
-        on file and the details on file are used. Your name and the reason are kept on the record.
-    </div>
-
-    <div class="card">
-        <form method="POST" action="<?= $h($self) ?>" autocomplete="off">
+    <section class="sf-card">
+        <div class="sf-card-h"><h2>Person details</h2></div>
+        <form method="POST" action="<?= $h('/events/register_for.php?token=' . urlencode($token)) ?>" class="sf-card-b" autocomplete="off">
             <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
 
-            <div class="form-group">
-                <label for="reg_no">Registration number <span class="required">*</span></label>
-                <input type="text" id="reg_no" name="reg_no" required maxlength="10" style="text-transform:uppercase" value="<?= $val('reg_no') ?>">
-            </div>
-            <div class="form-group">
-                <label for="name">Full name <span class="required">*</span></label>
-                <input type="text" id="name" name="name" required value="<?= $val('name') ?>">
-            </div>
-            <div class="form-group">
-                <label for="id_number">ID or passport number <span class="required">*</span></label>
-                <input type="text" id="id_number" name="id_number" required value="<?= $val('id_number') ?>">
-            </div>
-            <div class="form-group">
-                <label for="email">Email <span class="required">*</span></label>
-                <input type="email" id="email" name="email" required value="<?= $val('email') ?>">
-            </div>
-            <div class="form-group">
-                <label for="phone">Phone <span class="required">*</span></label>
-                <input type="text" id="phone" name="phone" required value="<?= $val('phone') ?>">
-            </div>
-            <div class="form-group">
-                <label for="note">Why are you registering this person? <span class="required">*</span></label>
-                <input type="text" id="note" name="note" required minlength="<?= StaffRegistration::NOTE_MIN ?>" maxlength="<?= StaffRegistration::NOTE_MAX ?>"
-                       placeholder="For example: no ID on the KVB register, checked national ID card" value="<?= $val('note') ?>">
+            <div class="sf-grid">
+                <div class="sf-field">
+                    <label for="reg_no">Registration number <span class="req">*</span></label>
+                    <input type="text" id="reg_no" name="reg_no" required maxlength="10" autocapitalize="characters" placeholder="e.g. 1234 or VTA12345" value="<?= $val('reg_no') ?>">
+                </div>
+                <div class="sf-field">
+                    <label for="name">Full name <span class="req">*</span></label>
+                    <input type="text" id="name" name="name" required autocomplete="off" value="<?= $val('name') ?>">
+                </div>
+                <div class="sf-field">
+                    <label for="id_number">ID or passport number <span class="req">*</span></label>
+                    <input type="text" id="id_number" name="id_number" required inputmode="text" value="<?= $val('id_number') ?>">
+                </div>
+                <div class="sf-field">
+                    <label for="phone">Phone <span class="req">*</span></label>
+                    <input type="tel" id="phone" name="phone" required value="<?= $val('phone') ?>">
+                </div>
+                <div class="sf-field sf-wide">
+                    <label for="email">Email <span class="req">*</span></label>
+                    <input type="email" id="email" name="email" required value="<?= $val('email') ?>">
+                </div>
+                <div class="sf-field sf-wide">
+                    <label for="note">Reason <span class="req">*</span></label>
+                    <input type="text" id="note" name="note" required minlength="<?= StaffRegistration::NOTE_MIN ?>" maxlength="<?= StaffRegistration::NOTE_MAX ?>" placeholder="e.g. No ID on the KVB register" value="<?= $val('note') ?>">
+                    <small>Saved with your name. Existing people must match the ID on file.</small>
+                </div>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Register</button>
+            <div class="sf-actions">
+                <button type="submit" class="btn btn-primary">Register</button>
+            </div>
         </form>
-    </div>
-
-    <div style="margin-top:1rem;">
-        <a href="/events/view.php?token=<?= urlencode($token) ?>" class="btn btn-secondary">Back to the event</a>
-    </div>
+    </section>
 </div>
 </div>
 </body>
