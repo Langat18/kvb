@@ -126,6 +126,21 @@ $check('go back stays on this site', ErrorPage::backLink('https://cpd.example/ev
 $check('go back never points outside', ErrorPage::backLink('https://evil.example/x', 'cpd.example') === null && ErrorPage::backLink(null, 'cpd.example') === null);
 $check('asset version is 0 for a missing file and a time for a real one', \VetBoard\Assets::version('/assets/none.css') === 0 && \VetBoard\Assets::version('/assets/css/style.css') > 0);
 
+// Registration numbers: one class, each rule named for its job.
+use VetBoard\RegNo;
+$check('plain 4 and 5 digit numbers are valid', RegNo::isValid('1234') && RegNo::isValid('12345'));
+$check('VT numbers with 4 or 5 digits are valid for a lookup', RegNo::isValid('VTA0908') && RegNo::isValid('VTC05339'));
+$check('junk is not valid', !RegNo::isValid('') && !RegNo::isValid('VTD1234') && !RegNo::isValid('vtc05339') && !RegNo::isValid('123') && !RegNo::isValid('123456') && !RegNo::isValid('VTA123'));
+$check('a new registration needs 5 digits after VT', RegNo::isValidNew('VTC05339') && !RegNo::isValidNew('VTC0908') && RegNo::isValidNew('1234'));
+$check('Participant uses the same rules', \VetBoard\Participant::isValidRegNo('VTA0908') && !\VetBoard\Participant::isValidNewRegNo('VTA0908'));
+$check('normalise trims and upper-cases', RegNo::normalise('  vtc05339 ') === 'VTC05339');
+$check('split reads prefix and digits', RegNo::split('vtb 908') === null && RegNo::split('vtb0908') === ['prefix' => 'VTB', 'digits' => '0908'] && RegNo::split('908') === ['prefix' => '', 'digits' => '908'] && RegNo::split('x1') === null);
+$check('level is A, B, C or none', RegNo::level('VTA00617') === 'A' && RegNo::level('VTC1') === 'C' && RegNo::level('1234') === null);
+$check('other spellings keep a typed prefix', \VetBoard\PmsAutofill::variants('VTA908') === ['VTA0908', 'VTA00908']);
+$check('a plain number is tried with every prefix when wide', in_array('VTC00908', \VetBoard\PmsAutofill::variants('908'), true) && in_array('0908', \VetBoard\PmsAutofill::variants('908'), true));
+$check('a plain number is not tried with prefixes when not wide', \VetBoard\PmsAutofill::variants('908', false) === ['0908', '00908']);
+$check('not a number gives no spellings', \VetBoard\PmsAutofill::variants('abc') === []);
+
 // Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
 $dsn = getenv('TEST_DB_DSN');
 if ($dsn) {
