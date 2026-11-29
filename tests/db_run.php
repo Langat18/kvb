@@ -150,6 +150,19 @@ try {
     $check('a failed send does not block, so it can be retried', $sqlstate(static fn() => $send('failed')) === null);
     $check('an unknown status is refused', $sqlstate(static fn() => $send('maybe')) === '23514');
 
+    // ---- A number cannot be changed once points went to PMS ----------------------------------------
+    $pt = new \VetBoard\Participant();
+    $C  = 'VTC' . random_int(10000, 99999);
+    $person($C);
+    $sendFor = static fn(string $status) => $pdo->prepare(
+        "INSERT INTO pms_points_sends (event_id, reg_no, pms_reg_no, activity_number, cpd_points, cpd_hours, status, batch_ref) VALUES (?, ?, ?, 'ACT-2', 5, 5, ?, 'b2')"
+    )->execute([$ev, $C, 'PMS-' . $status, $status]);
+    $check('a number with no PMS send can be changed', !$pt->pmsHoldsPoints($C));
+    $sendFor('failed');
+    $check('a failed send does not lock the number', !$pt->pmsHoldsPoints($C));
+    $sendFor('sent');
+    $check('a sent record locks the number', $pt->pmsHoldsPoints($C) && $pt->pmsHoldsPoints(strtolower(' ' . $C)));
+
     // ---- The PHP rule for a registration number must equal the database rule -----------------
     $def = (string) $one("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_reg_no_format'");
     $check('RegNo::ANY is the same rule as the database constraint', str_contains($def, \VetBoard\RegNo::ANY));
