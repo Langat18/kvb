@@ -20,14 +20,14 @@ Auth::requirePermission('manage_lookups');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
     http_response_code(403);
-    die('Invalid security token.');
+    \VetBoard\ErrorPage::stop('Invalid security token.');
 }
 
 $type = $_POST['type'] ?? '';
 
 if (!array_key_exists($type, LOOKUP_TYPES)) {
     http_response_code(404);
-    die('Unknown lookup type.');
+    \VetBoard\ErrorPage::stop('Unknown lookup type.');
 }
 
 $repoClass = LOOKUP_TYPES[$type]['repository'];

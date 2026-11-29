@@ -22,7 +22,7 @@ $type = $_GET['type'] ?? $_POST['type'] ?? '';
 
 if (!array_key_exists($type, LOOKUP_TYPES)) {
     http_response_code(404);
-    die('Unknown lookup type.');
+    \VetBoard\ErrorPage::stop('Unknown lookup type.');
 }
 
 $config    = LOOKUP_TYPES[$type];
@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     $data = [
@@ -76,7 +76,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <title>New <?= htmlspecialchars($config['label'], ENT_QUOTES, 'UTF-8') ?> Item - Kenya Veterinary Board</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 </head>
 <body class="has-app-sidebar">
 <?php require __DIR__ . '/../templates/nav.php'; ?>

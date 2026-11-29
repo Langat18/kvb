@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     if (empty($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
@@ -67,7 +67,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <title>Import Providers - Kenya Veterinary Board</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .result-list { font-size: .82rem; color: var(--text-muted); margin-top: .5rem; max-height: 180px; overflow-y: auto; }
 </style>

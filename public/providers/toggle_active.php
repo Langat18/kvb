@@ -14,7 +14,7 @@ Auth::requirePermission('manage_providers');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
     http_response_code(403);
-    die('Invalid security token.');
+    \VetBoard\ErrorPage::stop('Invalid security token.');
 }
 
 $id     = (int) ($_POST['id'] ?? 0);

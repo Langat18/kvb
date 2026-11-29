@@ -50,7 +50,7 @@ $values  = ['session_id' => '', 'date' => '', 'points' => '', 'reason' => ''];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     if (($_POST['action'] ?? '') === 'remove') {
@@ -110,7 +110,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <title>Add Points - <?= $h($event['title']) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 </head>
 <body class="has-app-sidebar">
 <?php require __DIR__ . '/../templates/nav.php'; ?>

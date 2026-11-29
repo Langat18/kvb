@@ -95,7 +95,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <title>Reports</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .rp { --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --on:#0f5132; --vi:#2b6cb0; color:var(--ink); font-size:.9rem; line-height:1.5; }
 .rp *, .rp *::before, .rp *::after { box-sizing:border-box; }

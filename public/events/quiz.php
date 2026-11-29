@@ -20,7 +20,7 @@ $session = trim($_GET['session'] ?? '');
 
 if (empty($token) || empty($session)) {
     http_response_code(400);
-    die('Invalid quiz link.');
+    \VetBoard\ErrorPage::stop('Invalid quiz link.');
 }
 
 $context = $_SESSION['quiz_context'] ?? null;
@@ -36,7 +36,7 @@ $event      = $eventModel->findByToken($token);
 
 if (!$event) {
     http_response_code(404);
-    die('Event not found or link is invalid.');
+    \VetBoard\ErrorPage::stop('Event not found or link is invalid.');
 }
 
 $quizModel          = new EventQuiz();
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        die('Invalid security token.');
+        \VetBoard\ErrorPage::stop('Invalid security token.');
     }
 
     $answers = [];
@@ -113,7 +113,7 @@ if (!$alreadyPassed && !$exhausted) {
 <title>Session Quiz - <?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/style.css?v=<?= (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <style>
 .quiz-question { margin-bottom: 1.4rem; }
 .quiz-question p.q-text { font-weight: 600; margin-bottom: .5rem; }

@@ -10,7 +10,8 @@ final class PmsAutofill
 {
     private const ID_KEYS = ['id_passport_number', 'id_number', 'national_id', 'id_no', 'idno', 'national_id_number', 'identification_number', 'id_card_number'];
     private const IP_FAILS_PER_10_MIN  = 30;
-    private const REG_FAILS_PER_HOUR   = 5;
+    private const REG_FAILS_PER_HOUR   = 5;   // wrong tries on one number from one connection
+    private const REG_FAILS_ANYWHERE   = 40;  // wrong tries on one number from all connections together
     private const IP_PROBES_PER_10_MIN = 400;
 
     private PDO $pdo;
@@ -351,14 +352,16 @@ final class PmsAutofill
         $stmt = $this->pdo->prepare(
             "SELECT
                 COUNT(*) FILTER (WHERE ip = :ip AND at > now() - interval '10 minutes' AND outcome IN ('bad_dob', 'not_found')) AS ip_fails,
-                COUNT(*) FILTER (WHERE reg_no = :reg AND at > now() - interval '1 hour' AND outcome = 'bad_dob') AS reg_fails
+                COUNT(*) FILTER (WHERE ip = :ip AND reg_no = :reg AND at > now() - interval '1 hour' AND outcome = 'bad_dob') AS reg_fails,
+                COUNT(*) FILTER (WHERE reg_no = :reg AND at > now() - interval '1 hour' AND outcome = 'bad_dob') AS reg_fails_all
              FROM pms_lookup_log
              WHERE at > now() - interval '1 hour'"
         );
         $stmt->execute([':ip' => $ip, ':reg' => $regNo]);
         $row = $stmt->fetch();
 
-        return (int) $row['ip_fails'] >= self::IP_FAILS_PER_10_MIN || (int) $row['reg_fails'] >= self::REG_FAILS_PER_HOUR;
+        return (int) $row['ip_fails'] >= self::IP_FAILS_PER_10_MIN || (int) $row['reg_fails'] >= self::REG_FAILS_PER_HOUR
+            || (int) $row['reg_fails_all'] >= self::REG_FAILS_ANYWHERE;
     }
 
     private function log(string $ip, string $regNo, string $outcome): void
