@@ -136,6 +136,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <?php endif; ?>
             <?php if (Auth::can('record_manual_attendance')): ?>
                 <a href="/events/attend_manual.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Record Manual Attendance</a>
+                <a href="/events/register_for.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Register a Person</a>
             <?php endif; ?>
             <a href="/events/calendar.php?token=<?= urlencode($event['token']) ?>" class="btn btn-ghost">Add to Calendar</a>
             <?php if ($flaggedTotal > 0 && Auth::can('review_flagged_attendance')): ?>
