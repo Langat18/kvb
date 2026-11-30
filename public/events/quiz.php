@@ -27,7 +27,7 @@ $context = $_SESSION['quiz_context'] ?? null;
 
 if (!$context || $context['token'] !== $token || $context['session'] !== $session) {
     $_SESSION['attend_error'] = 'Sign in for this session before taking the quiz.';
-    header('Location: /events/attend.php?token=' . urlencode($token));
+    header('Location: /events/attend?token=' . urlencode($token));
     exit;
 }
 
@@ -52,7 +52,7 @@ if ($sessionWindowId === null || !$quizModel->hasQuiz($eventId, $sessionWindowId
     $_SESSION['attend_success'] = true;
     $_SESSION['attend_session'] = $session;
     $_SESSION['attend_flagged'] = false;
-    header('Location: /events/attend.php?token=' . urlencode($token) . '&done=1');
+    header('Location: /events/attend?token=' . urlencode($token) . '&done=1');
     exit;
 }
 
@@ -80,12 +80,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $_SESSION['quiz_result'] = $result;
-        header('Location: /events/quiz.php?token=' . urlencode($token) . '&session=' . urlencode($session));
+        header('Location: /events/quiz?token=' . urlencode($token) . '&session=' . urlencode($session));
         exit;
 
     } catch (\InvalidArgumentException $e) {
         $_SESSION['quiz_error'] = $e->getMessage();
-        header('Location: /events/quiz.php?token=' . urlencode($token) . '&session=' . urlencode($session));
+        header('Location: /events/quiz?token=' . urlencode($token) . '&session=' . urlencode($session));
         exit;
     }
 }
@@ -114,7 +114,7 @@ if (!$alreadyPassed && !$exhausted) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .quiz-question { margin-bottom: 1.4rem; }
 .quiz-question p.q-text { font-weight: 600; margin-bottom: .5rem; }
 .quiz-option {
@@ -155,7 +155,7 @@ if (!$alreadyPassed && !$exhausted) {
             <?php elseif ($result['attempts_remaining'] > 0): ?>
                 <h2 style="color:var(--kvb-red-dark);">Not Quite &mdash; 90% Required</h2>
                 <p>You have <?= $result['attempts_remaining'] ?> attempt<?= $result['attempts_remaining'] === 1 ? '' : 's' ?> remaining.</p>
-                <a href="/events/quiz.php?token=<?= urlencode($token) ?>&session=<?= urlencode($session) ?>" class="btn btn-primary" style="margin-top:1rem;display:inline-block;">Try Again</a>
+                <a href="/events/quiz?token=<?= urlencode($token) ?>&session=<?= urlencode($session) ?>" class="btn btn-primary" style="margin-top:1rem;display:inline-block;">Try Again</a>
             <?php else: ?>
                 <h2 style="color:var(--kvb-red-dark);">No Attempts Remaining</h2>
                 <p>You did not reach 90% and have no attempts left. Speak to the supervisor.</p>

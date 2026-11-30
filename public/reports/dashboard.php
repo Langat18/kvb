@@ -96,7 +96,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .rp { --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --on:#0f5132; --vi:#2b6cb0; color:var(--ink); font-size:.9rem; line-height:1.5; }
 .rp *, .rp *::before, .rp *::after { box-sizing:border-box; }
 .rp-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
@@ -148,7 +148,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
         </div>
         <form class="rp-period" method="get" action="/reports/dashboard.php">
             <label class="sr-only" for="rp-period">Period</label>
-            <select id="rp-period" name="period" onchange="this.form.submit()">
+            <select id="rp-period" name="period" data-autosubmit>
                 <?php foreach ($periods as $k => $label): ?>
                     <option value="<?= $h($k) ?>" <?= $period === $k ? 'selected' : '' ?>><?= $h($label) ?></option>
                 <?php endforeach; ?>
@@ -297,7 +297,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     if (typeof Chart === 'undefined') { return; }
     var ON = '#0f5132', VI = '#2b6cb0', GREEN = '#1a7b32', RED = '#dc2626', GOLD = '#b58900';
@@ -368,5 +368,6 @@ require __DIR__ . '/../templates/sidebar_data.php';
     }
 })();
 </script>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

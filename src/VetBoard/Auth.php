@@ -25,6 +25,8 @@ class Auth
 
     public static function startSession(): void
     {
+        Csp::send();
+
         if (session_status() === PHP_SESSION_NONE) {
             // Secure by default: unless APP_ENV is explicitly "development",
             // errors are logged but never displayed to the browser. 

@@ -38,7 +38,7 @@ $esc = static fn($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8
             <input type="hidden" name="<?= $esc($k) ?>" value="<?= $esc($v) ?>">
         <?php endforeach; ?>
         <label>Rows
-            <select name="<?= $esc($pager->sizeKey()) ?>" onchange="this.form.submit()">
+            <select name="<?= $esc($pager->sizeKey()) ?>" data-autosubmit>
                 <?php foreach (\VetBoard\Paginator::SIZES as $n): ?>
                     <option value="<?= $n ?>"<?= $n === $pager->perPage ? ' selected' : '' ?>><?= $n ?></option>
                 <?php endforeach; ?>
@@ -47,3 +47,4 @@ $esc = static fn($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8
         <noscript><button type="submit" class="btn btn-sm">Go</button></noscript>
     </form>
 </nav>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>

@@ -122,10 +122,11 @@ require __DIR__ . '/../templates/sidebar_data.php';
             </div>
 
             <button type="submit" class="btn btn-danger"
-                    onclick="return confirm('Permanently remove this registration?');">Delete Registration</button>
+                    data-confirm="Permanently remove this registration?">Delete Registration</button>
             <a href="<?= $h($viewUrl) ?>" class="btn btn-ghost">Cancel</a>
         </form>
     </div>
 </div>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

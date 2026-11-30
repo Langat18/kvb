@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($regNo) || empty($idNumber) || empty($name) || empty($email) || empty($phone)) {
         $_SESSION['reg_error'] = 'All fields are required.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 
@@ -69,19 +69,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!($pmsSpelling ? Participant::isValidRegNo($regNo) : Participant::isValidNewRegNo($regNo))) {
         $_SESSION['reg_error'] = 'Check the registration number. Use 4 or 5 digits, or VTA, VTB or VTC followed by 5 digits.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $_SESSION['reg_error'] = 'Please enter a valid email address.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 
     if (empty($signature) || !str_starts_with($signature, 'data:image/')) {
         $_SESSION['reg_error'] = 'A signature is required to complete registration.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 
@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($geoLat === '' || $geoLng === '') {
             $_SESSION['reg_error'] = 'Allow location to register for this on-site event, then try again.';
-            header('Location: /events/register.php?token=' . urlencode($token));
+            header('Location: /events/register?token=' . urlencode($token));
             exit;
         }
     }
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($autofill->tooManyTries($regNo, $ip) || !PmsAutofill::sameId($idNumber, (string) $existing['id_number'])) {
                     $autofill->failedTry($regNo, $ip);
                     $_SESSION['reg_error'] = 'We could not match those details. Check your registration number and ID number.';
-                    header('Location: /events/register.php?token=' . urlencode($token));
+                    header('Location: /events/register?token=' . urlencode($token));
                     exit;
                 }
             }
@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // A number the KVB register holds for a different ID cannot be taken by hand.
             if (!$verified && (new PmsAutofill())->registerHoldsDifferentId($regNo, $idNumber, PmsAutofill::clientIp())) {
                 $_SESSION['reg_error'] = 'This registration number belongs to another practitioner on the KVB register. Check your number, or contact the KVB if you believe it is yours.';
-                header('Location: /events/register.php?token=' . urlencode($token));
+                header('Location: /events/register?token=' . urlencode($token));
                 exit;
             }
 
@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($registrationModel->find((int) $event['id'], $regNo)) {
             $_SESSION['reg_error'] = 'You are already registered. Use Earn Session Points instead.';
-            header('Location: /events/register.php?token=' . urlencode($token));
+            header('Location: /events/register?token=' . urlencode($token));
             exit;
         }
 
@@ -152,18 +152,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['reg_verified']);
         $_SESSION['reg_success']       = 'Registration successful.';
         $_SESSION['reg_success_regno'] = $regNo;
-        header('Location: /events/register.php?token=' . urlencode($token) . '&done=1');
+        header('Location: /events/register?token=' . urlencode($token) . '&done=1');
         exit;
 
     } catch (\InvalidArgumentException $e) {
         $_SESSION['reg_error'] = $e->getMessage();
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
 
     } catch (\Throwable $e) {
         error_log('Registration error: ' . $e->getMessage());
         $_SESSION['reg_error'] = 'Registration failed. Please try again.';
-        header('Location: /events/register.php?token=' . urlencode($token));
+        header('Location: /events/register?token=' . urlencode($token));
         exit;
     }
 }
@@ -181,7 +181,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .public-shell { max-width: 540px; }
 #signature-pad {
     border: 1px solid #d8dde3; border-radius: 10px;
@@ -216,7 +216,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
                 <p style="color:var(--kvb-red-dark);font-size:.85rem;">No meeting link yet. Contact the organizer.</p>
             <?php endif; ?>
             <p style="margin-top:1rem;font-size:.85rem;">
-                <a href="/events/attend.php?token=<?= urlencode($token) ?><?= $regNo ? '&amp;reg_no=' . urlencode($regNo) : '' ?>" style="color:var(--kvb-green-dark);">Earn Session Points</a>
+                <a href="/events/attend?token=<?= urlencode($token) ?><?= $regNo ? '&amp;reg_no=' . urlencode($regNo) : '' ?>" style="color:var(--kvb-green-dark);">Earn Session Points</a>
                 (opens <?= $eventModel->signInWhenText((int) $event['id']) ?>)
             </p>
         </div>
@@ -240,7 +240,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
             <div id="geo-status" class="status-box pending">Checking location access&hellip;</div>
         <?php endif; ?>
 
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .idv { display:flex; gap:.5rem; align-items:stretch; }
 .idv-box { display:flex; align-items:center; gap:.35rem; padding:0 .85rem; border:1px solid var(--border, #cbd5e1); border-radius:8px; background:#fff; flex:0 1 13rem; }
 .idv-box:focus-within { outline:2px solid var(--kvb-green-dark, #14532d); outline-offset:1px; border-color:transparent; }
@@ -310,13 +310,13 @@ $isOnsite  = $event['event_mode'] === 'onsite';
 
         <p style="text-align:center;margin-top:1rem;font-size:.82rem;color:var(--text-muted);">
             Already registered?
-            <a href="/events/attend.php?token=<?= urlencode($token) ?>" style="color:var(--kvb-green-dark);">Earn Session Points</a>
+            <a href="/events/attend?token=<?= urlencode($token) ?>" style="color:var(--kvb-green-dark);">Earn Session Points</a>
         </p>
     </div>
 </div>
 </div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 const canvas   = document.getElementById('signature-pad');
 const ctx      = canvas.getContext('2d');
 let drawing    = false;
@@ -462,7 +462,7 @@ regNoEl.addEventListener('input', () => {
         const regNo = regNoEl.value.trim();
         if (regNo.length < 4) return;
         say('Checking the registration number\u2026');
-        fetch('/events/lookup.php?reg_no=' + encodeURIComponent(regNo))
+        fetch('/events/lookup?reg_no=' + encodeURIComponent(regNo))
             .then(r => r.json())
             .then(d => { if (seq === lookupSeq) { say(''); handleLookup(d); } })
             .catch(() => { if (seq === lookupSeq) { say(''); } });

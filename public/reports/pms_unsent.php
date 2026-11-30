@@ -114,7 +114,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .uf { color:#1e293b; font-size:.9rem; line-height:1.5; }
 .uf h1 { margin:0 0 .25rem; font-size:1.5rem; font-weight:700; }
 .uf .lead { margin:0 0 1.25rem; color:#475569; max-width:70ch; }

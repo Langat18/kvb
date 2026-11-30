@@ -21,7 +21,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     var toggle = document.getElementById('navbarToggle');
     var menu   = document.getElementById('navbarUser');
@@ -88,7 +88,7 @@
     </div>
 
 </aside>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     var toggle   = document.getElementById('sidebarToggle');
     var sidebar  = document.getElementById('appSidebar');

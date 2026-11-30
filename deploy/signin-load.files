@@ -1,0 +1,12 @@
+public/.htaccess
+public/account/forgot_password.php
+public/account/reset_password.php
+public/events/attend.php
+public/events/choice.php
+public/events/qr_print.php
+public/events/quiz.php
+public/events/register.php
+public/events/view.php
+public/favicon.ico
+public/logout.php
+public/points/mylookup.php

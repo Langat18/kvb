@@ -122,7 +122,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .distance-badge { color: var(--kvb-red-dark); font-weight: 600; font-size: .82rem; }
 .score-badge { color: var(--kvb-red-dark); font-weight: 600; font-size: .82rem; }
 .section-heading { font-size: 1rem; font-weight: 700; color: var(--kvb-green-dark); margin: 1.75rem 0 .6rem; }
@@ -203,14 +203,14 @@ td.fl-cb, th.fl-cb { width:36px; text-align:center; }
                                 <input type="hidden" name="action" value="approve_flag">
                                 <input type="hidden" name="review_note" value="">
                                 <input type="hidden" name="attendance_id" value="<?= (int) $f['attendance_id'] ?>">
-                                <button type="submit" class="btn btn-success btn-sm" onclick="var n = prompt('Approve this record? Points post once other requirements are met.\n\nReason (optional):'); if (n === null) { return false; } this.form.review_note.value = n; return true;">Approve</button>
+                                <button type="submit" class="btn btn-success btn-sm" data-prompt-note="Approve this record? Points post once other requirements are met.\n\nReason (optional):">Approve</button>
                             </form>
                             <form method="POST" action="/events/flagged.php?token=<?= urlencode($event['view_token']) ?>">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="deny_flag">
                                 <input type="hidden" name="review_note" value="">
                                 <input type="hidden" name="attendance_id" value="<?= (int) $f['attendance_id'] ?>">
-                                <button type="submit" class="btn btn-danger btn-sm" onclick="var n = prompt('Deny this record? No points will be awarded.\n\nReason (optional):'); if (n === null) { return false; } this.form.review_note.value = n; return true;">Deny</button>
+                                <button type="submit" class="btn btn-danger btn-sm" data-prompt-note="Deny this record? No points will be awarded.\n\nReason (optional):">Deny</button>
                             </form>
                             </div>
                         </td>
@@ -226,7 +226,7 @@ td.fl-cb, th.fl-cb { width:36px; text-align:center; }
                 <button type="submit" form="fl-bulk" class="btn fl-no" data-do="deny_selected">Deny selected</button>
             </div>
         </div>
-        <script>
+        <script nonce="<?= \VetBoard\Csp::nonce() ?>">
         (function () {
             var rows = [].slice.call(document.querySelectorAll('.fl-row')), all = document.getElementById('fl-all'),
                 bar = document.getElementById('fl-bar'), cnt = document.getElementById('fl-count'),
@@ -299,7 +299,7 @@ td.fl-cb, th.fl-cb { width:36px; text-align:center; }
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="reopen_review">
                                 <input type="hidden" name="attendance_id" value="<?= (int) $r['attendance_id'] ?>">
-                                <button type="submit" class="btn btn-ghost btn-sm" onclick="return confirm('Return this record to the pending list?')">Undo</button>
+                                <button type="submit" class="btn btn-ghost btn-sm" data-confirm="Return this record to the pending list?">Undo</button>
                             </form>
                             <?php endif; ?>
                         </td>
@@ -345,13 +345,13 @@ td.fl-cb, th.fl-cb { width:36px; text-align:center; }
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="override_quiz">
                                 <input type="hidden" name="attendance_id" value="<?= (int) $q['attendance_id'] ?>">
-                                <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Override the quiz requirement and release points for this check-in despite the failed quiz? This is recorded against your account.')">Override &amp; Award</button>
+                                <button type="submit" class="btn btn-success btn-sm" data-confirm="Override the quiz requirement and release points for this check-in despite the failed quiz? This is recorded against your account.">Override &amp; Award</button>
                             </form>
                             <form method="POST" action="/events/flagged.php?token=<?= urlencode($event['view_token']) ?>">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="deny_quiz">
                                 <input type="hidden" name="attendance_id" value="<?= (int) $q['attendance_id'] ?>">
-                                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Deny this record? No points will be awarded for this check-in.')">Deny</button>
+                                <button type="submit" class="btn btn-danger btn-sm" data-confirm="Deny this record? No points will be awarded for this check-in.">Deny</button>
                             </form>
                             </div>
                         </td>
@@ -364,5 +364,6 @@ td.fl-cb, th.fl-cb { width:36px; text-align:center; }
         </div>
     <?php endif; ?>
 </div>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

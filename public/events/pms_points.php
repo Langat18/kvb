@@ -327,7 +327,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .pp { --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --ok:#15803d; --ok-bg:#ecfdf3; --warn:#a16207; --warn-bg:#fffbeb; --warn-line:#fde68a; --bad:#b91c1c; --bad-bg:#fef2f2; --brand:var(--kvb-green-dark,#14532d); color:var(--ink); font-size:.9rem; line-height:1.5; max-width:1100px; }
 .pp *, .pp *::before, .pp *::after { box-sizing:border-box; }
 .pp-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem; }
@@ -425,7 +425,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                     <?php if ($cnt['excluded'] > 0): ?><a class="pp-btn" href="<?= $h($self) ?>&amp;export=excluded">Download not-in-PMS list</a><?php endif; ?>
                     <?php if ($cnt['held'] > 0 && $isReviewer): ?>
                     <form method="post"><input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>"><input type="hidden" name="action" value="release">
-                    <button class="pp-btn" onclick="return confirm('Only do this after checking in PMS that these points were not credited. Continue?')">Release <?= $cnt['held'] ?> unclear</button></form>
+                    <button class="pp-btn" data-confirm="Only do this after checking in PMS that these points were not credited. Continue?">Release <?= $cnt['held'] ?> unclear</button></form>
                     <?php endif; ?>
                 </div>
             </div>
@@ -510,7 +510,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 
 </div>
 </div>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     var csrf = <?= json_encode(Auth::csrfToken()) ?>;
     var run = document.getElementById('pp-run');
@@ -575,5 +575,6 @@ require __DIR__ . '/../templates/sidebar_data.php';
     });
 })();
 </script>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

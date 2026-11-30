@@ -84,7 +84,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .filter-bar { display: flex; gap: .6rem; margin-bottom: 1.25rem; }
 .filter-bar input { flex: 1; }
 @media print {
@@ -101,7 +101,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
         <div class="no-print" style="display:flex;gap:.5rem;">
             <a href="?search=<?= urlencode($search) ?>&format=excel" class="btn btn-secondary">Download Excel</a>
             <?php if ($format === 'print'): ?>
-                <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save as PDF</button>
+                <button type="button" class="btn btn-secondary" data-print>Print / Save as PDF</button>
             <?php else: ?>
                 <a href="?search=<?= urlencode($search) ?>&format=print" class="btn btn-secondary">Print / Save as PDF</a>
             <?php endif; ?>
@@ -130,7 +130,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             </thead>
             <tbody>
                 <?php foreach ($leaderboard as $i => $p): ?>
-                <tr onclick="window.location='/points/detail.php?reg_no=<?= urlencode($p['reg_no']) ?>'" style="cursor:pointer;">
+                <tr data-href="/points/detail.php?reg_no=<?= urlencode($p['reg_no']) ?>" style="cursor:pointer;">
                     <td class="rank"><?= $rankBase + $i + 1 ?></td>
                     <td><?= htmlspecialchars($p['reg_no'], ENT_QUOTES, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?></td>
@@ -145,5 +145,6 @@ require __DIR__ . '/../templates/sidebar_data.php';
         <?php endif; ?>
     </div>
 </div>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

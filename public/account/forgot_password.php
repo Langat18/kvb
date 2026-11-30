@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="card">
             <?php if ($success): ?>
                 <div class="alert alert-success">If that email matches an account, a reset link has been sent. Check your inbox.</div>
-                <a href="/login.php" class="btn btn-ghost btn-block">Back to Login</a>
+                <a href="/login" class="btn btn-ghost btn-block">Back to Login</a>
             <?php else: ?>
                 <form method="POST" action="/account/forgot_password.php">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">

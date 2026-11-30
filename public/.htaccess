@@ -1,3 +1,10 @@
+# Icons and images change rarely: let browsers keep them for a week instead of asking again.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(ico|png)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+</IfModule>
+
 RewriteEngine On
 RewriteCond %{HTTP:X-Forwarded-Proto} =https
 RewriteRule ^(.*)$ - [E=protossl:s]

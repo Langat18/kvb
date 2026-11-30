@@ -35,7 +35,7 @@ $dayNumber         = (new DateTimeImmutable($event['start_date']))->diff(new Dat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .public-shell { text-align: center; }
 .choice-buttons { display: flex; flex-direction: column; gap: 1rem; }
 .choice-btn {
@@ -73,23 +73,23 @@ $dayNumber         = (new DateTimeImmutable($event['start_date']))->diff(new Dat
 <?php endif; ?>
 
 <div class="choice-buttons">
-<a href="/events/register.php?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-register">
+<a href="/events/register?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-register">
                 Register
 <small>First time? Fill in your details to join this event.</small>
 </a>
-<a href="/events/attend.php?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-attend">
+<a href="/events/attend?token=<?= urlencode($token) ?>" class="choice-btn choice-btn-attend">
                 Earn Session Points
 <small>Registered? Earn Session Points.</small>
 </a>
 <?php if ($dayConfirmEnabled): ?>
-<a href="/events/attend.php?token=<?= urlencode($token) ?>&amp;confirm=1" class="choice-btn choice-btn-confirm">
+<a href="/events/attend?token=<?= urlencode($token) ?>&amp;confirm=1" class="choice-btn choice-btn-confirm">
                 Day <?= (int) $dayNumber ?> Confirmation
 <small>Registered? Confirm you are here today.</small>
 </a>
 <?php endif; ?>
 </div>
 <p style="margin-top:1.5rem;font-size:.78rem;">
-<a href="/points/mylookup.php" style="color:var(--text-muted);">Check my CPD points</a>
+<a href="/points/mylookup" style="color:var(--text-muted);">Check my CPD points</a>
 </p>
 </div>
 </div>
