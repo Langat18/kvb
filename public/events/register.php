@@ -181,7 +181,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .public-shell { max-width: 540px; }
 #signature-pad {
     border: 1px solid #d8dde3; border-radius: 10px;
@@ -240,7 +240,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
             <div id="geo-status" class="status-box pending">Checking location access&hellip;</div>
         <?php endif; ?>
 
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .idv { display:flex; gap:.5rem; align-items:stretch; }
 .idv-box { display:flex; align-items:center; gap:.35rem; padding:0 .85rem; border:1px solid var(--border, #cbd5e1); border-radius:8px; background:#fff; flex:0 1 13rem; }
 .idv-box:focus-within { outline:2px solid var(--kvb-green-dark, #14532d); outline-offset:1px; border-color:transparent; }
@@ -316,7 +316,7 @@ $isOnsite  = $event['event_mode'] === 'onsite';
 </div>
 </div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 const canvas   = document.getElementById('signature-pad');
 const ctx      = canvas.getContext('2d');
 let drawing    = false;

@@ -402,7 +402,7 @@ unset(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .method-choice { display: flex; gap: .6rem; margin-bottom: 1rem; }
 .method-choice label {
     flex: 1; display: flex; align-items: center; justify-content: center; gap: .5rem;
@@ -468,7 +468,7 @@ unset(
                 <?php endif; ?>
             <?php endif; ?>
         </div>
-        <script>
+        <script nonce="<?= \VetBoard\Csp::nonce() ?>">
             localStorage.setItem(
                 'vetboard_attend_' + <?= (int) $event['id'] ?> + '_' + <?= json_encode($today) ?> + '_' + <?= json_encode($attendSession) ?>,
                 '1'
@@ -594,7 +594,7 @@ unset(
                 </button>
             </form>
         </div>
-        <script>
+        <script nonce="<?= \VetBoard\Csp::nonce() ?>">
         (function () {
             const form   = document.getElementById('day-form');
             const btn    = document.getElementById('day-btn');
@@ -666,7 +666,7 @@ unset(
 </div>
 
 <?php if (!$attendSuccess && !$confirmView): ?>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 const geoStatus  = document.getElementById('geo-status');
 const submitBtn  = document.getElementById('submit-btn');
 const latInput   = document.getElementById('geo_lat');

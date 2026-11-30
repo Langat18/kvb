@@ -180,7 +180,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                             <td><?= \VetBoard\Points::format($a['points']) ?></td>
                             <td><?= $h((string) $a['reason']) ?></td>
                             <td>
-                                <form method="POST" action="<?= $h($selfUrl) ?>" onsubmit="return confirm('Remove these points?');">
+                                <form method="POST" action="<?= $h($selfUrl) ?>" data-confirm="Remove these points?">
                                     <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
                                     <input type="hidden" name="action" value="remove">
                                     <input type="hidden" name="ledger_id" value="<?= (int) $a['id'] ?>">
@@ -195,7 +195,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
         <?php endif; ?>
     </div>
 </div>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     var select = document.getElementById('session_id');
     var date = document.getElementById('date');
@@ -209,5 +209,6 @@ require __DIR__ . '/../templates/sidebar_data.php';
     });
 })();
 </script>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

@@ -114,7 +114,7 @@ if (!$alreadyPassed && !$exhausted) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .quiz-question { margin-bottom: 1.4rem; }
 .quiz-question p.q-text { font-weight: 600; margin-bottom: .5rem; }
 .quiz-option {

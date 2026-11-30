@@ -35,7 +35,7 @@ $dayNumber         = (new DateTimeImmutable($event['start_date']))->diff(new Dat
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .public-shell { text-align: center; }
 .choice-buttons { display: flex; flex-direction: column; gap: 1rem; }
 .choice-btn {

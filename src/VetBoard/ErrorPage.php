@@ -59,7 +59,7 @@ final class ErrorPage
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex">'
             . '<title>' . $title . '</title>'
-            . '<style>body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#1f2933;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}'
+            . '<style nonce="' . Csp::nonce() . '">body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#1f2933;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}'
             . '.box{background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:2rem 2.25rem;max-width:30rem;margin:1rem}'
             . 'h1{font-size:1.25rem;margin:0 0 .75rem}p{line-height:1.5;margin:0 0 1.25rem}'
             . '.btn,.home{display:inline-block;padding:.5rem 1rem;border-radius:6px;text-decoration:none;border:1px solid #2f6f4f;color:#2f6f4f}'
@@ -78,6 +78,7 @@ final class ErrorPage
             http_response_code($status);
             header('Content-Type: text/html; charset=UTF-8');
             header('Cache-Control: no-store');
+            Csp::send();
         }
 
         echo self::render(

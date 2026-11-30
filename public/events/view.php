@@ -81,7 +81,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .page-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
 .page-top h1 { font-size: 1.35rem; font-weight: 700; color: var(--kvb-green-dark); margin-bottom: .35rem; }
 
@@ -198,7 +198,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <div id="qrcode"></div>
             <div class="qr-actions">
                 <a href="/events/qr_print.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost" target="_blank">Print QR</a>
-                <button type="button" class="btn btn-ghost" onclick="copyLink(this)">Copy Link</button>
+                <button type="button" class="btn btn-ghost" data-copy-link>Copy Link</button>
             </div>
         </div>
     </div>
@@ -286,7 +286,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 new QRCode(document.getElementById("qrcode"), {
     text: <?= json_encode($choiceUrl) ?>,
     width: 170,
@@ -303,6 +303,8 @@ function copyLink(btn) {
         setTimeout(() => { btn.textContent = original; }, 1500);
     });
 }
+
+document.querySelectorAll('[data-copy-link]').forEach(function (b) { b.addEventListener('click', function () { copyLink(b); }); });
 </script>
 </body>
 </html>

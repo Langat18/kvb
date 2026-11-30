@@ -159,6 +159,42 @@ $check('attendee pages link and redirect to clean addresses (no .php hop)' . ($s
 $check('a favicon exists, so browsers do not ask for it again and again', is_file($root . '/public/favicon.ico') && filesize($root . '/public/favicon.ico') > 100);
 $check('the images and icons are cached by browsers for a week', str_contains((string) file_get_contents($root . '/public/.htaccess'), 'max-age=604800'));
 
+// Content-Security-Policy.
+use VetBoard\Csp;
+$pol = Csp::policy('TESTNONCE');
+$check('policy carries the request nonce for scripts and styles', substr_count($pol, "'nonce-TESTNONCE'") === 2);
+$check('scripts are not allowed to run inline without the nonce', !preg_match("~script-src[^;]*'unsafe-(inline|eval)'~", $pol));
+$check('nothing is allowed to be framed by another site or to submit forms elsewhere', str_contains($pol, "frame-ancestors 'self'") && str_contains($pol, "form-action 'self'") && str_contains($pol, "object-src 'none'"));
+$check('violation reports are sent to our own endpoint', str_contains($pol, 'report-uri /csp_report'));
+$check('two requests never share a nonce value pattern (16 random bytes, url-safe)', preg_match('~^[A-Za-z0-9_-]{22}$~', Csp::nonce()) === 1);
+$check('the mode defaults to report-only and unknown values do not enforce', Csp::mode() === 'report-only');
+$_ENV['CSP_MODE'] = 'enforce';  $enforce = Csp::mode();
+$_ENV['CSP_MODE'] = 'nonsense'; $junk    = Csp::mode();
+$_ENV['CSP_MODE'] = 'off';      $off     = Csp::mode();
+unset($_ENV['CSP_MODE']);
+$check('enforce and off are only used when asked for exactly', $enforce === 'enforce' && $junk === 'report-only' && $off === 'off');
+$line = Csp::describeReport(['csp-report' => ['effective-directive' => 'script-src-elem', 'blocked-uri' => 'https://evil.example/x.js?secret=1', 'document-uri' => 'https://cpd.example/events/attend?token=0123456789abcdef', 'line-number' => 12]]);
+$check('a report line names what was blocked and where', $line === '[csp] directive=script-src-elem blocked=https://evil.example/x.js page=/events/attend line=12');
+$check('a report line never carries a query string or token', !str_contains((string) $line, 'secret') && !str_contains((string) $line, '0123456789abcdef'));
+$check('an inline violation is labelled inline', str_contains((string) Csp::describeReport(['csp-report' => ['violated-directive' => 'script-src', 'blocked-uri' => '', 'document-uri' => 'https://x/y']]), 'blocked=inline'));
+$check('an unusable report is ignored', Csp::describeReport(['hello' => 'world']) === null);
+$tmp = tempnam(sys_get_temp_dir(), 'csprate'); $allowed = 0;
+for ($i = 0; $i < 130; $i++) { if (Csp::allowReport(120, 600, $tmp)) { $allowed++; } }
+$check('reports are limited per minute, and the limit resets', $allowed === 120 && Csp::allowReport(120, 660, $tmp));
+@unlink($tmp);
+
+// No inline script or style without the nonce, and no inline event handlers, anywhere in the pages.
+$bare = []; $handlers = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public', FilesystemIterator::SKIP_DOTS)) as $fi) {
+    if ($fi->getExtension() !== 'php') { continue; }
+    foreach (file($fi->getPathname()) as $i => $line2) {
+        if (preg_match('~<script>|<style>~', $line2)) { $bare[] = substr($fi->getPathname(), strlen($root) + 1) . ':' . ($i + 1); }
+        if (preg_match('~\son(click|change|submit|input|load|error|keyup|keydown|focus|blur|mouseover)="~', $line2)) { $handlers[] = substr($fi->getPathname(), strlen($root) + 1) . ':' . ($i + 1); }
+    }
+}
+$check('every inline script and style block carries the nonce' . ($bare ? ' - ' . implode(', ', array_slice($bare, 0, 3)) : ''), $bare === []);
+$check('no inline onclick/onchange/onsubmit handlers' . ($handlers ? ' - ' . implode(', ', array_slice($handlers, 0, 3)) : ''), $handlers === []);
+
 // Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
 $dsn = getenv('TEST_DB_DSN');
 if ($dsn) {

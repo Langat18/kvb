@@ -38,7 +38,7 @@ $endDate   = date('d M Y', strtotime($event['end_date']));
 <title>QR Code <?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?></title>
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
     font-family: 'Poppins', Arial, sans-serif;
@@ -98,7 +98,7 @@ h2 { font-size: 11pt; font-weight: normal; color: var(--text-main); margin-botto
 
 <div class="footer">Kenya Veterinary Board &bull; Event Attendance System</div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 new QRCode(document.getElementById("qrcode"), {
     text: <?= json_encode($choiceUrl) ?>,
     width: 300,
