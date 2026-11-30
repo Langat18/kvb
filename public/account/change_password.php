@@ -67,7 +67,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .form-group { margin-bottom: 1rem; }
 .pw-wrap { position: relative; }
 .pw-wrap input { padding-right: 2.5rem; }
@@ -125,7 +125,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </div>
 </div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 document.querySelectorAll('.pw-toggle').forEach(btn => {
     btn.addEventListener('click', function() {
         const input = document.getElementById(this.dataset.target);

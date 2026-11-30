@@ -182,7 +182,7 @@ $totalPoints = array_sum(array_map('floatval', array_column($rows, 'points_award
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Points by Session — <?= $h($event['title']) ?></title>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-    <style>
+    <style nonce="<?= \VetBoard\Csp::nonce() ?>">
         body { padding: 0; background: #f4f6f8; }
         .ps { max-width: 1180px; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem); }
         .ps-back { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; color: var(--text-muted); text-decoration: none; margin-bottom: .75rem; }
@@ -215,7 +215,7 @@ $totalPoints = array_sum(array_map('floatval', array_column($rows, 'points_award
         <input type="hidden" name="token" value="<?= $h($_GET['token']) ?>">
         <div class="ps-date">
             <label for="date">Date</label>
-            <select name="date" id="date" onchange="this.form.submit()">
+            <select name="date" id="date" data-autosubmit>
                 <?php foreach ($availableDates as $d): ?>
                     <option value="<?= $h($d) ?>" <?= $d === $selectedDate ? 'selected' : '' ?>>
                         <?= date('d M Y', strtotime($d)) ?>
@@ -256,5 +256,6 @@ $totalPoints = array_sum(array_map('floatval', array_column($rows, 'points_award
         <p class="ps-foot"><?= count($rows) ?> sign-ins by <?= $people ?> people &middot; <?= \VetBoard\Points::format($totalPoints) ?> points awarded</p>
     <?php endif; ?>
 </main>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>

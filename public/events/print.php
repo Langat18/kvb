@@ -142,7 +142,7 @@ if ($isPdf) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Attendance Register — <?= htmlspecialchars($event['title'], ENT_QUOTES, 'UTF-8') ?></title>
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Poppins', Arial, sans-serif; font-size: 10pt; color: #0f172a; background: #fff; padding: 1cm 1.5cm; }
 .doc-header { display: flex; align-items: center; gap: 1rem; border-bottom: 2px solid #1a7b32; padding-bottom: .6rem; margin-bottom: .75rem; }
@@ -196,7 +196,7 @@ body { padding: 0; }
 <div class="no-print toolbar">
     <a href="?token=<?= urlencode($event['view_token']) ?>&date=<?= urlencode($selectedDate) ?>&format=excel" style="padding:.4rem .9rem;background:#1a7b32;color:#fff;text-decoration:none;border-radius:6px;font-size:.85rem;">Download Excel</a>
     <a href="?token=<?= urlencode($event['view_token']) ?>&date=<?= urlencode($selectedDate) ?>&format=pdf" style="padding:.4rem .9rem;background:#9b1c1c;color:#fff;text-decoration:none;border-radius:6px;font-size:.85rem;">Download PDF</a>
-    <button onclick="window.print()" style="padding:.4rem .9rem;background:#0f5132;color:#fff;border:none;border-radius:6px;font-size:.85rem;cursor:pointer;">Print</button>
+    <button data-print style="padding:.4rem .9rem;background:#0f5132;color:#fff;border:none;border-radius:6px;font-size:.85rem;cursor:pointer;">Print</button>
 </div>
 <?php endif; ?>
 
@@ -283,6 +283,7 @@ body { padding: 0; }
 
 <div class="footer">Kenya Veterinary Board &mdash; Printed by <?= htmlspecialchars($user['name'], ENT_QUOTES, 'UTF-8') ?> on <?= date('d M Y') ?></div>
 
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>
 <?php

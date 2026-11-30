@@ -216,7 +216,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 </div>
 </div>
 
-<script>
+<script nonce="<?= \VetBoard\Csp::nonce() ?>">
 (function () {
     var boxes = Array.prototype.slice.call(document.querySelectorAll('.perm-checkbox'));
     var summary = document.getElementById('perm-summary');

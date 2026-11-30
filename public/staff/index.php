@@ -40,7 +40,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style>
+<style nonce="<?= \VetBoard\Csp::nonce() ?>">
 .role-select { padding: .3rem .5rem; font-size: .82rem; border-radius: 6px; border: 1px solid #d8dde3; }
 </style>
 </head>
@@ -90,7 +90,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                             <form method="POST" action="/staff/update_role.php" style="display:inline;">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(Auth::csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-                                <select name="role_id" class="role-select" onchange="this.form.submit()">
+                                <select name="role_id" class="role-select" data-autosubmit>
                                     <?php foreach ($roles as $role): ?>
                                         <?php if ($role['item_key'] === Staff::ADMIN_ROLE && !$isAdmin) { continue; } ?>
                                         <option value="<?= (int) $role['id'] ?>" <?= (int) $s['role_id'] === (int) $role['id'] ? 'selected' : '' ?>>
@@ -124,5 +124,6 @@ require __DIR__ . '/../templates/sidebar_data.php';
         <?php $pagerNoun = 'staff'; require __DIR__ . '/../templates/pager.php'; ?>
     </div>
 </div>
+<script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
 </body>
 </html>
