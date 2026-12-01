@@ -232,6 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+$changedAfterSend = (new \VetBoard\PmsSentReview())->changedAfterSend($eventId);
 $res  = $sender->resolutions($regList);
 $done = $sender->sentFor($eventId);
 $sugg = $sender->suggestions($regList);
@@ -399,6 +400,17 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </div>
 
     <?php if ($flash): ?><div class="pp-flash <?= $h($flash[0]) ?>" role="status"><?= $h($flash[1]) ?></div><?php endif; ?>
+
+    <?php if ($changedAfterSend): ?>
+    <section class="pp-flash warn" aria-label="Points changed after sending">
+        <b>PMS needs correcting for <?= count($changedAfterSend) ?> practitioner(s).</b> Their points here no longer match what was sent.
+        <ul style="margin:.5rem 0 0 1.1rem;">
+            <?php foreach ($changedAfterSend as $c): ?>
+                <li><?= $h((string) $c['name']) ?> (<?= $h((string) $c['reg_no']) ?>): sent <?= \VetBoard\Points::format($c['sent']) ?>, now <?= \VetBoard\Points::format($c['current']) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+    <?php endif; ?>
 
     <section class="pp-card" aria-label="Steps">
         <div class="pp-steps">

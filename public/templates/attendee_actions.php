@@ -10,8 +10,8 @@ $name  = htmlspecialchars((string) $p['name'], ENT_QUOTES, 'UTF-8');
         <?php if (\VetBoard\Auth::can('edit_attendee_details')): ?>
             <a role="menuitem" href="/events/edit_attendee.php?<?= $query ?>">Edit details</a>
         <?php endif; ?>
-        <?php if (\VetBoard\Auth::can('award_manual_points')): ?>
-            <a role="menuitem" href="/events/award_points.php?<?= $query ?>">Add points</a>
+        <?php if (\VetBoard\Auth::can('award_manual_points') || \VetBoard\Auth::can('reduce_points')): ?>
+            <a role="menuitem" href="/events/award_points.php?<?= $query ?>">Moderate points</a>
         <?php endif; ?>
         <?php if (\VetBoard\Auth::can('delete_registrations')): ?>
             <a role="menuitem" class="danger" href="/events/delete_registration.php?<?= $query ?>">Delete registration</a>

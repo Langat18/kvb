@@ -7,10 +7,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use VetBoard\Database;
+use VetBoard\PmsSentReview;
+use VetBoard\PointsReduction;
 use VetBoard\PmsPointsSender;
 use VetBoard\Registration;
 
 ini_set('error_log', '/dev/null');
+date_default_timezone_set('Africa/Nairobi');
 
 $dsn = getenv('TEST_DB_DSN');
 if (!$dsn) {
@@ -74,7 +77,7 @@ $session = static function (int $eventId, string $label, string $points) use ($o
     );
 };
 $register = static function (int $eventId, string $reg) use ($one): int {
-    return (int) $one("INSERT INTO registrations (event_id, reg_no, signature_image) VALUES (?, ?, 'data:image/png;base64,AA') RETURNING id", [$eventId, $reg]);
+    return (int) $one("INSERT INTO registrations (event_id, reg_no, signature_image, registered_at) VALUES (?, ?, 'data:image/png;base64,AA', now() - interval '3 days') RETURNING id", [$eventId, $reg]);
 };
 $signIn = static function (int $registrationId, int $sessionId, string $date) use ($one): int {
     return (int) $one(
@@ -131,6 +134,76 @@ try {
 
     $check('the database refuses a second ledger row for one sign-in',
         $sqlstate(static fn() => $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason) VALUES (?, ?, ?, 1, 'dup')")->execute([$a1, $A, $ev])) === '23505');
+
+    // ---- Late arrival: one point off for every 45 minutes after the session started ---------
+    $LA = 'VTC' . random_int(10000, 99999);
+    $person($LA);
+    $evL = $event();
+    $lateDay1 = '2026-03-10';
+    $lateDay2 = '2026-03-11';
+    $sessionAt = static fn(string $points, string $start, bool $strict = true) => (int) $one(
+        "INSERT INTO event_sessions (event_id, label, start_time, end_time, points, require_late_signin) VALUES (?, 'Late test', ?, '17:00', ?, ?) RETURNING id",
+        [$evL, $start, $points, $strict ? 'true' : 'false']
+    );
+    $registeredAt = static function (string $reg, string $when) use ($pdo, $evL, $one): int {
+        $pdo->prepare('DELETE FROM registrations WHERE event_id = ? AND reg_no = ?')->execute([$evL, $reg]);
+
+        return (int) $one(
+            "INSERT INTO registrations (event_id, reg_no, signature_image, registered_at) VALUES (?, ?, 'data:image/png;base64,AA', ?::timestamptz) RETURNING id",
+            [$evL, $reg, $when . '+03']
+        );
+    };
+    $lateTotal = static function (int $registration, int $session, string $day) use ($signIn, $pay, $LA, $evL, $one): string {
+        $att = $signIn($registration, $session, $day);
+        $pay($att, $registration, $session);
+
+        return number_format((float) $one('SELECT COALESCE(SUM(points), 0) FROM points_ledger WHERE attendance_id = ?', [$att]), 1);
+    };
+
+    $sNine = $sessionAt('3', '09:00');
+    $check('44 minutes after the start still pays in full', $lateTotal($registeredAt($LA, "$lateDay1 09:44:00"), $sNine, $lateDay1) === '3.0');
+    $check('45 minutes after the start takes one point off', $lateTotal($registeredAt($LA, "$lateDay1 09:45:00"), $sNine, $lateDay1) === '2.0');
+    $check('90 minutes after the start takes two points off', $lateTotal($registeredAt($LA, "$lateDay1 10:30:00"), $sNine, $lateDay1) === '1.0');
+    $check('135 minutes after the start pays nothing', $lateTotal($registeredAt($LA, "$lateDay1 11:15:00"), $sNine, $lateDay1) === '0.0');
+    $check('arriving before the session starts pays in full', $lateTotal($registeredAt($LA, "$lateDay1 08:00:00"), $sNine, $lateDay1) === '3.0');
+    $check('a session that starts after the arrival is not reduced', $lateTotal($registeredAt($LA, "$lateDay1 10:50:00"), $sessionAt('3', '11:00'), $lateDay1) === '3.0');
+    $check('half points are reduced by whole points and never go below zero', $lateTotal($registeredAt($LA, "$lateDay1 09:45:00"), $sessionAt('1.5', '09:00'), $lateDay1) === '0.5');
+    $check('the same arrival costs more on an earlier session', $lateTotal($registeredAt($LA, "$lateDay1 10:50:00"), $sessionAt('3', '09:00'), $lateDay1) === '1.0');
+    $check('a session that does not require late sign-in is not reduced', $lateTotal($registeredAt($LA, "$lateDay1 11:15:00"), $sessionAt('3', '09:00', false), $lateDay1) === '3.0');
+
+    $regLate = $registeredAt($LA, "$lateDay1 08:00:00");
+    $pdo->prepare("INSERT INTO day_confirmations (registration_id, confirm_date, confirmed_at, method) VALUES (?, ?, ?::timestamptz, 'self')")
+        ->execute([$regLate, $lateDay2, "$lateDay2 10:50:00+03"]);
+    $check('on the second day the time the day was confirmed is what counts', $lateTotal($regLate, $sNine, $lateDay2) === '1.0');
+    $check('the reduction is explained in the ledger',
+        str_contains((string) $one("SELECT reason FROM points_ledger WHERE attendance_id = (SELECT MAX(id) FROM attendance WHERE registration_id = ? AND attendance_date = ?)", [$regLate, $lateDay2]), '110 min'));
+    $check('registering on the first day does not count against the second day', $lateTotal($registeredAt($LA, "$lateDay1 10:50:00"), $sNine, $lateDay2) === '3.0');
+
+    // ---- Reductions ------------------------------------------------------------------------------
+    $RD = 'VTC' . random_int(10000, 99999);
+    $person($RD);
+    $evR = $event();
+    $sR  = $session($evR, 'Reduce me', '3');
+    $rR  = $register($evR, $RD);
+    $aR  = $signIn($rR, $sR, $day1); $pay($aR, $rR, $sR);
+    $moderator = new PointsReduction($pdo);
+
+    $res = $moderator->reduce($evR, $RD, $sR, $day1, '1', 'Left early', null);
+    $check('a reduction takes points off the total', $res['ok'] && $total($evR, $RD) === '2.0');
+    $check('the reduction is stored as a negative entry with its reason', (float) $one("SELECT points FROM points_ledger WHERE event_id = ? AND reg_no = ? AND kind = 'reduction'", [$evR, $RD]) === -1.0);
+    $check('more than is held for that session and day is refused', !$moderator->reduce($evR, $RD, $sR, $day1, '2.5', 'Too much', null)['ok'] && $total($evR, $RD) === '2.0');
+    $check('a reduction needs a reason', !$moderator->reduce($evR, $RD, $sR, $day1, '1', 'x', null)['ok']);
+    $check('a reduction for a day with no points is refused', !$moderator->reduce($evR, $RD, $sR, $day2, '1', 'Nothing there', null)['ok']);
+    $check('the database refuses a reduction entry that adds points',
+        $sqlstate(static fn() => $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind, bonus_date, session_id) VALUES (NULL, ?, ?, 1, 'bad', 'reduction', ?, ?)")->execute([$RD, $evR, $day1, $sR])) === '23514');
+    $check('nothing is flagged for PMS before anything was sent', $moderator->reduce($evR, $RD, $sR, $day1, '0.5', 'Late', null)['sent_to_pms'] === false && (new PmsSentReview($pdo))->changedAfterSend($evR) === []);
+
+    $pdo->prepare("INSERT INTO pms_points_sends (event_id, reg_no, pms_reg_no, activity_number, cpd_points, cpd_hours, status, batch_ref) VALUES (?, ?, 'PMS-R', 'ACT-1', 1.5, 1, 'sent', 'b1')")->execute([$evR, $RD]);
+    $check('points still matching what was sent are not flagged', (new PmsSentReview($pdo))->changedAfterSend($evR) === []);
+    $after = $moderator->reduce($evR, $RD, $sR, $day1, '0.5', 'Review', null);
+    $flagged = (new PmsSentReview($pdo))->changedAfterSend($evR);
+    $check('a reduction after sending is flagged for review', $after['ok'] && $after['sent_to_pms'] === true && count($flagged) === 1 && $flagged[0]['reg_no'] === $RD);
+    $check('the flag shows what was sent and what is held now', (float) $flagged[0]['sent'] === 1.5 && (float) $flagged[0]['current'] === 1.0);
 
     // ---- Registration: one per person per event ---------------------------------------------
     $check('registering twice for the same event is refused by the database',
