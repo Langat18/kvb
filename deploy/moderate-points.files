@@ -1,0 +1,10 @@
+public/events/award_points.php
+public/events/pms_points.php
+public/events/view.php
+public/templates/attendee_actions.php
+src/VetBoard/Auth.php
+src/VetBoard/LateArrival.php
+src/VetBoard/PmsSentReview.php
+src/VetBoard/PointsReduction.php
+src/VetBoard/Registration.php
+src/VetBoard/RegistrationPurge.php

@@ -230,7 +230,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                     <th>Sessions</th>
                     <th>Days present</th>
                     <th class="num">Points</th>
-                    <?php $rowActions = Auth::can('edit_attendee_details') || Auth::can('award_manual_points') || Auth::can('delete_registrations'); ?><?php if ($rowActions): ?><th class="col-act"><span class="sr-only">Actions</span></th><?php endif; ?>
+                    <?php $rowActions = Auth::can('edit_attendee_details') || Auth::can('award_manual_points') || Auth::can('reduce_points') || Auth::can('delete_registrations'); ?><?php if ($rowActions): ?><th class="col-act"><span class="sr-only">Actions</span></th><?php endif; ?>
                 </tr>
             </thead>
             <tbody id="rs-body">

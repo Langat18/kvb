@@ -195,6 +195,14 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/
 $check('every inline script and style block carries the nonce' . ($bare ? ' - ' . implode(', ', array_slice($bare, 0, 3)) : ''), $bare === []);
 $check('no inline onclick/onchange/onsubmit handlers' . ($handlers ? ' - ' . implode(', ', array_slice($handlers, 0, 3)) : ''), $handlers === []);
 
+// Late arrival: points off.
+use VetBoard\LateArrival;
+$check('no arrival on record means no reduction', LateArrival::deductionTenths(null) === 0);
+$check('up to 44 minutes late costs nothing', LateArrival::deductionTenths(0) === 0 && LateArrival::deductionTenths(44) === 0);
+$check('45 to 89 minutes late costs one point', LateArrival::deductionTenths(45) === 10 && LateArrival::deductionTenths(89) === 10);
+$check('90 minutes late costs two points, 135 costs three', LateArrival::deductionTenths(90) === 20 && LateArrival::deductionTenths(135) === 30);
+$check('arriving before the start costs nothing', LateArrival::deductionTenths(-30) === 0);
+
 // Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
 $dsn = getenv('TEST_DB_DSN');
 if ($dsn) {

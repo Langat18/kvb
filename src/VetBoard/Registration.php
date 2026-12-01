@@ -565,11 +565,19 @@ class Registration
         }
 
         $pointsStmt = $this->pdo->prepare(
-            'SELECT points, label FROM event_sessions WHERE id = :session_id AND event_id = :event_id'
+            'SELECT points, label, require_late_signin FROM event_sessions WHERE id = :session_id AND event_id = :event_id'
         );
         $pointsStmt->execute([':session_id' => $sessionId, ':event_id' => $row['event_id']]);
         $sessionRow    = $pointsStmt->fetch();
         $sessionTenths = $sessionRow ? Points::tenths($sessionRow['points']) : 0;
+
+        $deducted = 0;
+        $minutes  = null;
+        if ($sessionTenths > 0 && $this->isTruthyDbBool($sessionRow['require_late_signin'])) {
+            $minutes  = LateArrival::minutesLate($this->pdo, $attendanceId);
+            $deducted = min($sessionTenths, LateArrival::deductionTenths($minutes));
+            $sessionTenths -= $deducted;
+        }
 
         if ($sessionTenths <= 0) {
             return;
@@ -605,7 +613,8 @@ class Registration
             ':reg_no'        => $row['reg_no'],
             ':event_id'      => $row['event_id'],
             ':points'        => number_format($toAward / 10, 1, '.', ''),
-            ':reason'        => ($sessionRow['label'] ?? 'Session') . ' attendance',
+            ':reason'        => ($sessionRow['label'] ?? 'Session') . ' attendance'
+                . ($deducted > 0 ? ' (arrived ' . $minutes . ' min after the start: ' . Points::format($deducted / 10) . ' point(s) less)' : ''),
         ]);
     }
 
@@ -649,7 +658,7 @@ class Registration
              FROM points_ledger ml
              JOIN participants p ON p.reg_no = ml.reg_no
              LEFT JOIN event_sessions es ON es.id = ml.session_id
-             WHERE ml.event_id = :event_id2 AND ml.kind = 'manual_award' AND ml.bonus_date = :date2
+             WHERE ml.event_id = :event_id2 AND ml.kind IN ('manual_award', 'reduction') AND ml.bonus_date = :date2
              ORDER BY name ASC"
         );
         $stmt->execute([':event_id' => $eventId, ':date' => $date, ':event_id2' => $eventId, ':date2' => $date]);
