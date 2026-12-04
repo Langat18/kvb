@@ -37,4 +37,19 @@ SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.item_key = 'admin' AND p.item_key = 'verify_provider_points'
 ON CONFLICT DO NOTHING;
 
+-- Hot-patch deploys run as the database owner, so give the application role access to what was just created.
+DO $$
+DECLARE
+    app_role text;
+BEGIN
+    FOR app_role IN
+        SELECT rolname FROM pg_roles
+        WHERE rolcanlogin AND NOT rolsuper AND rolname <> current_user
+          AND has_table_privilege(rolname, 'events', 'INSERT')
+    LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON provider_uploads, provider_upload_rows TO %I', app_role);
+        EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE provider_uploads_id_seq, provider_upload_rows_id_seq TO %I', app_role);
+    END LOOP;
+END $$;
+
 COMMIT;
