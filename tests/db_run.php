@@ -8,6 +8,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use VetBoard\Database;
 use VetBoard\PmsSentReview;
+use VetBoard\ProviderCheck;
 use VetBoard\PointsReduction;
 use VetBoard\PmsPointsSender;
 use VetBoard\Registration;
@@ -222,6 +223,60 @@ try {
     $flagged = (new PmsSentReview($pdo))->changedAfterSend($evR);
     $check('a reduction after sending is flagged for review', $after['ok'] && $after['sent_to_pms'] === true && count($flagged) === 1 && $flagged[0]['reg_no'] === $RD);
     $check('the flag shows what was sent and what is held now', (float) $flagged[0]['sent'] === 1.5 && (float) $flagged[0]['current'] === 1.0);
+
+    // ---- Provider check -------------------------------------------------------------------------
+    $PA = 'VTA' . random_int(10000, 99999);   // virtual, short of points
+    $PB = 'VTA' . random_int(10000, 99999);   // virtual, too many points
+    $PC = 'VTA' . random_int(10000, 99999);   // signed in on-site
+    $PD = 'VTA' . random_int(10000, 99999);   // virtual, missing from the sheet
+    $PE = 'VTA' . random_int(10000, 99999);   // virtual, matches
+    foreach ([$PA, $PB, $PC, $PD, $PE] as $x) { $person($x); }
+    $evC = $event();
+    $evCRow = ['id' => $evC, 'start_date' => $day1, 'end_date' => $day2, 'event_code' => 'REG/CPD-A/0001/2026'];
+    $sC = $session($evC, 'Virtual day', '8');
+    $att = static function (string $reg, string $method, string $day, string $points) use ($pdo, $register, $evC, $sC, $one): void {
+        $rid = (int) ($one('SELECT id FROM registrations WHERE event_id = ? AND reg_no = ?', [$evC, $reg]) ?: $register($evC, $reg));
+        $aid = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, ?::method_t, ?) RETURNING id", [$rid, $sC, $method, $day]);
+        $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind) VALUES (?, ?, ?, ?, 'test', 'attendance')")->execute([$aid, $reg, $evC, $points]);
+    };
+    $att($PA, 'virtual', $day1, '6.5');
+    $att($PB, 'virtual', $day1, '8');
+    $att($PC, 'onsite', $day1, '8');
+    $att($PD, 'virtual', $day1, '8');
+    $att($PE, 'virtual', $day1, '8');
+    $paddedPE = $PE;
+    $parsedC = ['code' => 'REG/CPD-A/0001/2026', 'rejected' => [], 'rows' => [
+        ['row' => 2, 'ref' => $PA, 'day' => 1, 'points' => 8.0],
+        ['row' => 3, 'ref' => $PB, 'day' => 1, 'points' => 7.0],
+        ['row' => 4, 'ref' => $PC, 'day' => 1, 'points' => 5.0],
+        ['row' => 5, 'ref' => $PE, 'day' => 1, 'points' => 8.0],
+        ['row' => 6, 'ref' => 'VTB' . substr($PA, 3), 'day' => 1, 'points' => 8.0],
+        ['row' => 7, 'ref' => 'N/A', 'day' => 1, 'points' => 8.0],
+        ['row' => 8, 'ref' => $PA, 'day' => 9, 'points' => 8.0],
+    ]];
+    $pc = new ProviderCheck($pdo);
+    $up = $pc->store($evCRow, null, str_repeat('a', 64), 'sheet.xlsx', $parsedC);
+    $cmp = $pc->compare($up, $evCRow);
+    $check('a day beyond the event is left out when saving', (int) $one('SELECT row_count FROM provider_uploads WHERE id = ?', [$up]) === 6 && (int) $one('SELECT rejected_count FROM provider_uploads WHERE id = ?', [$up]) === 1);
+    $check('Day 1 and Day 2 map to the event dates and no further', ProviderCheck::dayDate($evCRow, 1) === $day1 && ProviderCheck::dayDate($evCRow, 2) === $day2 && ProviderCheck::dayDate($evCRow, 3) === null);
+    $check('a short virtual attendee is suggested an addition', in_array(['reg_no' => $PA, 'change' => 1.5], array_map(static fn($r) => ['reg_no' => $r['reg_no'], 'change' => $r['change']], $cmp['rows']), true));
+    $check('an over-awarded virtual attendee is suggested a reduction', in_array(['reg_no' => $PB, 'change' => -1.0], array_map(static fn($r) => ['reg_no' => $r['reg_no'], 'change' => $r['change']], $cmp['rows']), true));
+    $check('matching points are counted as agreeing', $cmp['agree'] === 1);
+    $check('a person who signed in on-site is never compared', $cmp['onsite'] === 1 && !in_array($PC, array_column($cmp['rows'], 'reg_no'), true));
+    $check('a virtual attendee missing from the sheet is listed', array_column($cmp['not_in_sheet'], 'reg_no') === [$PD]);
+    $un = $pc->unmatched($up, $evC);
+    $check('unreadable and unknown numbers are listed once each', count($un) === 2);
+    $sugg = array_values(array_filter($un, static fn($u) => $u['ref'] === 'VTB' . substr($PA, 3)))[0] ?? null;
+    $check('a mistyped prefix is suggested the one registered person', $sugg !== null && $sugg['suggestion'] === $PA);
+    $check('a note that says N/A gets no suggestion', array_values(array_filter($un, static fn($u) => $u['ref'] === 'N/A'))[0]['suggestion'] === null);
+    $check('using a suggestion matches its rows', $pc->resolve($up, $evC, 'VTB' . substr($PA, 3), 'use')['ok'] === true);
+    $check('skipping leaves the rows out', $pc->resolve($up, $evC, 'N/A', 'skip')['ok'] === true && $pc->unmatched($up, $evC) === []);
+    $check('a number cannot be used with nothing suggested', $pc->resolve($up, $evC, 'N/A', 'use')['ok'] === false);
+    $check('the same number cannot be resolved twice', $pc->resolve($up, $evC, 'N/A', 'skip')['ok'] === false);
+    $twice = $pc->store($evCRow, null, str_repeat('b', 64), 'dup.xlsx', ['code' => 'X', 'rejected' => [], 'rows' => [['row' => 2, 'ref' => $PA, 'day' => 1, 'points' => 8.0], ['row' => 3, 'ref' => $PA, 'day' => 1, 'points' => 7.0]]]);
+    $check('two different figures for one person and day are left out', $pc->compare($twice, $evCRow)['ambiguous'] === 1);
+    $check('the sheet code must match the event code', ProviderCheck::sameActivity(' reg/cpd-a/0001/2026 ', 'REG/CPD-A/0001/2026') && !ProviderCheck::sameActivity('REG/OTHER', 'REG/CPD-A/0001/2026') && !ProviderCheck::sameActivity('X', null));
+    $check('checking changes no points', (float) $total($evC, $PA) === 6.5 && (float) $total($evC, $PB) === 8.0);
 
     // ---- Registration: one per person per event ---------------------------------------------
     $check('registering twice for the same event is refused by the database',
