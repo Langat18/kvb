@@ -1381,3 +1381,4 @@ input, select, textarea { border-radius: 10px; }
 .data-table th.pc-n { text-align: right; }
 .data-table th.pc-tick, .data-table td.pc-tick { width: 2.5rem; padding-right: 0; text-align: center; }
 .pc-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.pc-run-msg { margin: 0; border-bottom: 1px solid var(--line, #e2e8f0); }

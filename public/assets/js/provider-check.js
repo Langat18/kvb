@@ -51,3 +51,44 @@
 
     refresh();
 })();
+
+/* Provider check: runs a long job (asking PMS, registering people) a few at a time so no request runs long. */
+(function () {
+    'use strict';
+    var box = document.querySelector('[data-pc-ajax]');
+    if (!box) { return; }
+
+    var msg = box.querySelector('[data-pc-msg]');
+    var busy = false;
+
+    function say(text) { if (msg) { msg.textContent = text; msg.hidden = text === ''; } }
+
+    function step(button, action, first) {
+        var body = new FormData();
+        body.append('csrf_token', box.getAttribute('data-csrf'));
+        body.append('upload', box.getAttribute('data-upload'));
+        body.append('action', action);
+        if (first) { body.append('first', '1'); }
+        return fetch(box.getAttribute('data-pc-ajax'), { method: 'POST', body: body, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                if (r.message) { say(r.message); }
+                if (r.left > 0) { say((r.message ? r.message + ' ' : '') + r.left + ' left'); return step(button, action, false); }
+                window.location.reload();
+            });
+    }
+
+    box.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-pc-run]');
+        if (!button || busy) { return; }
+        var ask = button.getAttribute('data-pc-confirm');
+        if (ask && !window.confirm(ask)) { return; }
+        busy = true;
+        box.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        say('Working...');
+        step(button, button.getAttribute('data-pc-run'), true).catch(function () {
+            say('That stopped part-way. Reload the page and try again.');
+            busy = false;
+        });
+    });
+})();

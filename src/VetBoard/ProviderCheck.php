@@ -142,12 +142,13 @@ final class ProviderCheck
     /**
      * Numbers in the sheet that matched nobody, one line per number, with the one registered person it most likely means.
      *
-     * @return list<array{ref: string, rows: int, suggestion: ?string, suggestion_name: ?string}>
+     * @return list<array{ref: string, rows: int, suggestion: ?string, suggestion_name: ?string, pms_status: ?string, pms_reg_no: ?string, pms_name: ?string}>
      */
     public function unmatched(int $uploadId, int $eventId): array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT member_ref, COUNT(*) AS rows FROM provider_upload_rows
+            "SELECT member_ref, COUNT(*) AS rows, MAX(pms_status) AS pms_status, MAX(pms_reg_no) AS pms_reg_no, MAX(pms_name) AS pms_name
+             FROM provider_upload_rows
              WHERE upload_id = :u AND reg_no IS NULL AND resolution = 'auto' GROUP BY member_ref ORDER BY member_ref"
         );
         $stmt->execute([':u' => $uploadId]);
@@ -162,7 +163,10 @@ final class ProviderCheck
                 $name->execute([':reg' => $suggestion]);
                 $personName = ($found = $name->fetchColumn()) === false ? null : (string) $found;
             }
-            $out[] = ['ref' => (string) $r['member_ref'], 'rows' => (int) $r['rows'], 'suggestion' => $suggestion, 'suggestion_name' => $personName];
+            $out[] = [
+                'ref' => (string) $r['member_ref'], 'rows' => (int) $r['rows'], 'suggestion' => $suggestion, 'suggestion_name' => $personName,
+                'pms_status' => $r['pms_status'], 'pms_reg_no' => $r['pms_reg_no'], 'pms_name' => $r['pms_name'],
+            ];
         }
 
         return $out;
