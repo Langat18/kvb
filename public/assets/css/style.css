@@ -1359,3 +1359,25 @@ input, select, textarea { border-radius: 10px; }
 .act-trigger::after { content: ""; display: inline-block; margin-left: .5rem; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 .act-trigger[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
 @media (max-width: 640px) { .action-row .act-menu { display: block; } }
+
+.pc-scroll { max-height: 440px; overflow: auto; }
+.pc-scroll thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.pc-tools { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.pc-chip { padding: .3rem .75rem; border-radius: 99px; border: 1px solid var(--line, #e2e8f0); background: #fff; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text-muted, #4a5260); cursor: pointer; }
+.pc-chip.on { background: var(--kvb-green-dark, #14532d); border-color: var(--kvb-green-dark, #14532d); color: #fff; }
+.pc-search { width: 11rem; padding: .35rem .65rem; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; font: inherit; font-size: .85rem; }
+.pc-reg { width: 7.5rem; padding: .3rem .55rem; border: 1px solid var(--line, #e2e8f0); border-radius: 6px; font: inherit; font-size: .82rem; }
+.pc-tick { width: 2.5rem; text-align: center; }
+.pc-n { text-align: right; font-variant-numeric: tabular-nums; }
+.pc-up { color: #15803d; font-weight: 600; }
+.pc-down { color: #b91c1c; font-weight: 600; }
+.pc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; }
+.pc-tag { display: inline-block; padding: .08rem .5rem; border-radius: 99px; background: #f1f5f9; color: #475569; font-size: .72rem; font-weight: 600; }
+.pc-tag-warn { background: #fffbeb; color: #a16207; }
+.pc-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 1.25rem; margin-bottom: 1rem; background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; box-shadow: 0 -4px 16px rgba(15, 23, 42, .06); }
+.pc-foot { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0 2rem; }
+.pc-inline { flex-wrap: wrap; align-items: center; }
+.sf form > .sf-card { margin-bottom: 1rem; }
+.data-table th.pc-n { text-align: right; }
+.data-table th.pc-tick, .data-table td.pc-tick { width: 2.5rem; padding-right: 0; text-align: center; }
+.pc-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }

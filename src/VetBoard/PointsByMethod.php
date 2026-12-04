@@ -26,7 +26,7 @@ final class PointsByMethod
         $stmt = $this->pdo->prepare(
             "SELECT
                 COALESCE(SUM(pl.points) FILTER (WHERE pl.kind = 'attendance' AND a.method = 'onsite'), 0)  AS onsite,
-                COALESCE(SUM(pl.points) FILTER (WHERE pl.kind = 'attendance' AND a.method = 'virtual'), 0) AS virtual,
+                COALESCE(SUM(pl.points) FILTER (WHERE (pl.kind = 'attendance' AND a.method = 'virtual') OR pl.kind = 'provider_adjustment'), 0) AS virtual,
                 COALESCE(SUM(pl.points) FILTER (WHERE pl.kind IN ('manual_award', 'reduction')), 0)        AS staff,
                 COALESCE(SUM(pl.points) FILTER (WHERE pl.kind = 'presenter_bonus'), 0)                     AS presenter
              FROM points_ledger pl

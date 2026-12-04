@@ -627,7 +627,7 @@ class Registration
                  WHERE r.event_id = :event_id
                  UNION
                  SELECT bonus_date FROM points_ledger
-                 WHERE event_id = :event_id2 AND kind = 'manual_award' AND bonus_date IS NOT NULL
+                 WHERE event_id = :event_id2 AND kind IN ('manual_award', 'provider_adjustment') AND bonus_date IS NOT NULL
              ) d ORDER BY attendance_date ASC"
         );
         $stmt->execute([':event_id' => $eventId, ':event_id2' => $eventId]);
@@ -652,13 +652,13 @@ class Registration
              WHERE r.event_id = :event_id AND a.attendance_date = :date
              UNION ALL
              SELECT p.reg_no, p.name, p.cadre, p.email, p.phone,
-                    ml.session_id, es.label AS session_label, 'manual' AS method, FALSE AS flagged, FALSE AS points_denied,
+                    ml.session_id, es.label AS session_label, CASE WHEN ml.kind = 'provider_adjustment' THEN 'provider' ELSE 'manual' END AS method, FALSE AS flagged, FALSE AS points_denied,
                     NULL::timestamptz AS quiz_override_at, NULL::numeric AS distance_m,
                     ml.points AS points_awarded
              FROM points_ledger ml
              JOIN participants p ON p.reg_no = ml.reg_no
              LEFT JOIN event_sessions es ON es.id = ml.session_id
-             WHERE ml.event_id = :event_id2 AND ml.kind IN ('manual_award', 'reduction') AND ml.bonus_date = :date2
+             WHERE ml.event_id = :event_id2 AND ml.kind IN ('manual_award', 'reduction', 'provider_adjustment') AND ml.bonus_date = :date2
              ORDER BY name ASC"
         );
         $stmt->execute([':event_id' => $eventId, ':date' => $date, ':event_id2' => $eventId, ':date2' => $date]);

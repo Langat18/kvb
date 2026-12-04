@@ -109,7 +109,7 @@ final class ManualPoints
                  LEFT JOIN attendance a ON a.id = pl.attendance_id
                  WHERE pl.event_id = :event AND pl.reg_no = :reg
                    AND ((pl.kind = 'attendance' AND a.attendance_date = :signin_day)
-                     OR (pl.kind = 'manual_award' AND pl.bonus_date = :manual_day))",
+                     OR (pl.kind IN ('manual_award', 'provider_adjustment') AND pl.bonus_date = :manual_day))",
                 [':event' => $eventId, ':reg' => $regNo, ':signin_day' => $date, ':manual_day' => $date]
             ));
 

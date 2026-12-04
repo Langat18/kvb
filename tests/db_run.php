@@ -307,6 +307,40 @@ try {
         $pdo->exec("INSERT INTO provider_clearances (event_id, kind, note) VALUES ($evX, 'waived', '')");
     }) !== null);
 
+    // ---- Applying the provider's figures -------------------------------------------------------------
+    $apply = new \VetBoard\ProviderApply($pdo, $pc);
+    $dayTotal = static fn(string $reg, string $day): string => number_format((float) $one("SELECT COALESCE(SUM(pl.points), 0) FROM points_ledger pl LEFT JOIN attendance a ON a.id = pl.attendance_id WHERE pl.event_id = ? AND pl.reg_no = ? AND COALESCE(a.attendance_date, pl.bonus_date) = ?", [$evC, $reg, $day]), 1, '.', '');
+    $pdo->prepare("INSERT INTO pms_points_sends (event_id, reg_no, pms_reg_no, activity_number, cpd_points, cpd_hours, status, batch_ref) VALUES (?, ?, ?, 'REG/CPD-A/0001/2026', 6.5, 3, 'sent', 'test')")->execute([$evC, $PA, $PA]);
+
+    $none = $apply->apply($up, $evCRow, [], $staffId);
+    $check('applying nothing changes nothing', $none['added'] === 0 && $none['reduced'] === 0);
+    $r1 = $apply->apply($up, $evCRow, [$PA . '|' . $day1, $PB . '|' . $day1, $PD . '|' . $day1, $PC . '|' . $day1, 'ZZZ99999|' . $day1], $staffId);
+    $check('one added, two reduced, two refused', $r1['added'] === 1 && $r1['reduced'] === 2 && $r1['refused'] === 2);
+    $check('a short day is brought up to the sheet', $dayTotal($PA, $day1) === '8.0');
+    $check('a day with too many points is brought down to the sheet', $dayTotal($PB, $day1) === '7.0');
+    $check('someone not in the sheet goes to zero when ticked', $dayTotal($PD, $day1) === '0.0');
+    $check('an on-site attendee is never changed', $dayTotal($PC, $day1) === '8.0');
+    $check('a change to someone already sent to PMS is counted for review', $r1['sent_to_pms'] === 1 && count((new PmsSentReview($pdo))->changedAfterSend($evC, $PA)) === 1);
+    $check('the changes are listed with the sheet that made them', count($pc->adjustments($up)) === 3);
+    $r2 = $apply->apply($up, $evCRow, [$PA . '|' . $day1, $PB . '|' . $day1, $PD . '|' . $day1], $staffId);
+    $check('applying the same rows again changes nothing', $r2['added'] === 0 && $r2['reduced'] === 0 && $dayTotal($PA, $day1) === '8.0' && $dayTotal($PB, $day1) === '7.0');
+    $check('an adjustment is stored once per person per day per sheet', $sqlstate(static function () use ($pdo, $evC, $PA, $up, $day1): void {
+        $pdo->exec("INSERT INTO points_ledger (reg_no, event_id, points, reason, kind, bonus_date, provider_upload_id) VALUES ('$PA', $evC, 1, 'dup', 'provider_adjustment', '$day1', $up)");
+    }) === '23505');
+    $check('the virtual total includes the adjustments', (new \VetBoard\PointsByMethod($pdo))->totals($evC, $day1)['virtual'] === 8.0 + 7.0 + 0.0 + 8.0);
+
+    $up2 = $pc->store($evCRow, null, str_repeat('b', 64), 'second.xlsx', ['code' => 'REG/CPD-A/0001/2026', 'rejected' => [], 'rows' => [
+        ['row' => 2, 'ref' => $PE, 'day' => 1, 'points' => 8.0],
+        ['row' => 3, 'ref' => 'N/A', 'day' => 1, 'points' => 8.0],
+        ['row' => 4, 'ref' => '4999', 'day' => 1, 'points' => 8.0],
+    ]]);
+    $check('nothing is cleared while numbers are unmatched', $apply->apply($up2, $evCRow, [], $staffId)['cleared'] === false && count($pc->unmatched($up2, $evC)) === 2);
+    $check('a number not registered for the event cannot be chosen', $pc->resolveTo($up2, $evC, 'N/A', 'ZZZ99999')['ok'] === false);
+    $check('a registered person can be chosen for an unmatched number', $pc->resolveTo($up2, $evC, 'N/A', $PE)['ok'] === true);
+    $check('skipping all leaves nothing unmatched', $pc->skipAll($up2) === 1 && $pc->unmatched($up2, $evC) === []);
+    $check('names are looked up for the people listed', count($pc->names([$PA, $PB])) === 2 && $pc->names([]) === []);
+    $check('the check is cleared once nothing is unmatched', $apply->apply($up2, $evCRow, [], $staffId)['cleared'] === true && $cl->find($evC) !== null);
+
     // ---- Registration: one per person per event ---------------------------------------------
     $check('registering twice for the same event is refused by the database',
         $sqlstate(static fn() => $register($ev, $A)) === '23505');
