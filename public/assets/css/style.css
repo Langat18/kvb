@@ -1355,3 +1355,7 @@ input, select, textarea { border-radius: 10px; }
 .sf > .sf-card { margin-bottom: 1rem; }
 .pc-pad { padding: 1.25rem 1.5rem; }
 .pc-stats + .pc-muted { margin: 1rem 0 0; }
+
+.act-trigger::after { content: ""; display: inline-block; margin-left: .5rem; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.act-trigger[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
+@media (max-width: 640px) { .action-row .act-menu { display: block; } }

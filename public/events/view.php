@@ -123,31 +123,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                 <span class="pill"><?= htmlspecialchars($event['event_mode_label'] ?? $event['event_mode'], ENT_QUOTES, 'UTF-8') ?></span>
             </h1>
         </div>
-        <div class="action-row">
-            <?php $canEdit = Auth::can('manage_events') || (int) $user['id'] === (int) ($event['created_by'] ?? 0); ?>
-            <?php if ($canEdit): ?>
-                <a href="/events/edit.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Edit Event</a>
-            <?php endif; ?>
-            <a href="/events/nominal_roll.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost" target="_blank">Nominal Roll</a>
-            <a href="/events/print.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost" target="_blank">Attendance Register</a>
-            <a href="/events/points_by_session.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost" target="_blank">Points by Session</a>
-            <?php if (Auth::can('manage_events') || Auth::can('send_pms_points')): ?>
-                <a href="/events/pms_points.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">PMS Points</a>
-            <?php endif; ?>
-            <?php if (Auth::can('verify_provider_points')): ?>
-                <a href="/events/provider_check.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Provider Check</a>
-            <?php endif; ?>
-            <?php if (Auth::can('record_manual_attendance')): ?>
-                <a href="/events/attend_manual.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Record Manual Attendance</a>
-                <a href="/events/register_for.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Register a Person</a>
-            <?php endif; ?>
-            <a href="/events/calendar.php?token=<?= urlencode($event['token']) ?>" class="btn btn-ghost">Add to Calendar</a>
-            <?php if ($flaggedTotal > 0 && Auth::can('review_flagged_attendance')): ?>
-                <a href="/events/flagged.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-danger">
-                    Review Flagged (<?= $flaggedTotal ?>)
-                </a>
-            <?php endif; ?>
-        </div>
+        <?php require __DIR__ . '/../templates/event_actions.php'; ?>
     </div>
 
     <div class="grid-2">
