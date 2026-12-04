@@ -278,6 +278,35 @@ try {
     $check('the sheet code must match the event code', ProviderCheck::sameActivity(' reg/cpd-a/0001/2026 ', 'REG/CPD-A/0001/2026') && !ProviderCheck::sameActivity('REG/OTHER', 'REG/CPD-A/0001/2026') && !ProviderCheck::sameActivity('X', null));
     $check('checking changes no points', (float) $total($evC, $PA) === 6.5 && (float) $total($evC, $PB) === 8.0);
 
+    // ---- Virtual points wait for the provider check ----------------------------------------------
+    $cl = new \VetBoard\ProviderClearance($pdo);
+    $staffId = (int) $one("INSERT INTO staff (name, email, password_hash, role_id) VALUES ('Clearance Staff', ?, 'x', (SELECT id FROM roles ORDER BY id LIMIT 1)) RETURNING id", [$uid() . '@staff.test']);
+    $held = $cl->awaiting($evC);
+    $check('everyone with virtual points is held back', array_diff([$PA, $PB, $PD, $PE], $held) === [] && count($held) === 4);
+    $check('an on-site attendee is not held', !in_array($PC, $held, true));
+    $check('an event with no virtual points holds nobody', $cl->awaiting($evP) === [] || !in_array($PC, $cl->awaiting($evP), true));
+    $check('a waiver without a reason is refused', (static function () use ($cl, $evC, $staffId): bool {
+        try { $cl->clear($evC, $staffId, 'waived', null, '  '); } catch (\InvalidArgumentException $e) { return true; }
+        return false;
+    })());
+    $check('the check can be completed once', $cl->clear($evC, $staffId, 'checked', $up, '') === true && $cl->clear($evC, $staffId, 'checked', $up, '') === false);
+    $check('a cleared event holds nobody', $cl->awaiting($evC) === [] && $cl->find($evC)['kind'] === 'checked');
+    $evW = $event();
+    $check('a waiver with a reason is recorded', $cl->clear($evW, $staffId, 'waived', null, 'Provider sent no sheet') && $cl->find($evW)['note'] === 'Provider sent no sheet');
+    $sender = new PmsPointsSender(null, $pdo);
+    $heldItem = [['reg_no' => $PA, 'pms_reg_no' => $PA, 'points' => 6.5, 'hours' => 3.0]];
+    $evH = $event();
+    $rid = $register($evH, $PA);
+    $aidH = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'virtual', ?) RETURNING id", [$rid, $session($evH, 'Virtual', '3'), $day1]);
+    $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind) VALUES (?, ?, ?, 3, 'test', 'attendance')")->execute([$aidH, $PA, $evH]);
+    $outH = $sender->send($evH, 'REG/CPD-A/0001/2026', $day2, 'Test', 'Provider', $heldItem, null);
+    $check('the sender refuses a held virtual attendee', $outH['sent'] === 0 && (int) $one('SELECT COUNT(*) FROM pms_points_sends WHERE event_id = ?', [$evH]) === 0);
+
+    $evX = $event();
+    $check('the database refuses a waiver without a reason', $sqlstate(static function () use ($pdo, $evX): void {
+        $pdo->exec("INSERT INTO provider_clearances (event_id, kind, note) VALUES ($evX, 'waived', '')");
+    }) !== null);
+
     // ---- Registration: one per person per event ---------------------------------------------
     $check('registering twice for the same event is refused by the database',
         $sqlstate(static fn() => $register($ev, $A)) === '23505');

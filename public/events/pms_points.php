@@ -102,6 +102,8 @@ $sender   = new PmsPointsSender();
 $canSend  = $sender->enabled();
 $activityOk = $formatOk && $pms !== null && $pms['status'] === PmsClient::FOUND;
 $regList  = array_column($rows, 'reg_no');
+$clearance = new \VetBoard\ProviderClearance();
+$awaiting  = array_flip($clearance->awaiting($eventId));
 
 $flash = $_SESSION['pp_flash'] ?? null;
 unset($_SESSION['pp_flash']);
@@ -171,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($people as $p) {
             $x = $res[$p['reg_no']] ?? null;
             // Someone rejected in this run is not sent again in the same run.
-            if ($x && $x['status'] === 'found' && !in_array($p['reg_no'], $tally['tried'], true) && (!isset($done[$p['reg_no']]) || $done[$p['reg_no']]['status'] === 'failed')) {
+            if ($x && $x['status'] === 'found' && !isset($awaiting[$p['reg_no']]) && !in_array($p['reg_no'], $tally['tried'], true) && (!isset($done[$p['reg_no']]) || $done[$p['reg_no']]['status'] === 'failed')) {
                 $todo[] = ['reg_no' => $p['reg_no'], 'pms_reg_no' => (string) $x['pms_reg_no'], 'points' => (float) $p['points'], 'hours' => 0.0];
             }
         }
@@ -236,7 +238,7 @@ $changedAfterSend = (new \VetBoard\PmsSentReview())->changedAfterSend($eventId);
 $res  = $sender->resolutions($regList);
 $done = $sender->sentFor($eventId);
 $sugg = $sender->suggestions($regList);
-$cnt  = ['ready' => 0, 'sent' => 0, 'excluded' => 0, 'unchecked' => 0, 'held' => 0, 'failed' => 0];
+$cnt  = ['ready' => 0, 'sent' => 0, 'excluded' => 0, 'unchecked' => 0, 'held' => 0, 'failed' => 0, 'awaiting' => 0];
 
 foreach ($rows as &$r) {
     $x = $res[$r['reg_no']] ?? null;
@@ -250,9 +252,16 @@ foreach ($rows as &$r) {
     } elseif ($d && in_array($d['status'], ['pending', 'uncertain'], true)) {
         $r['state'] = 'held';  $cnt['held']++;
     } elseif (!$x) {
-        $r['state'] = 'unchecked'; $cnt['unchecked']++;
+        $cnt['unchecked']++;
+        if (isset($awaiting[$r['reg_no']])) {
+            $r['state'] = 'awaiting'; $cnt['awaiting']++;
+        } else {
+            $r['state'] = 'unchecked';
+        }
     } elseif ($x['status'] === 'not_found') {
         $r['state'] = 'excluded'; $cnt['excluded']++;
+    } elseif (isset($awaiting[$r['reg_no']])) {
+        $r['state'] = 'awaiting'; $cnt['awaiting']++;
     } else {
         $r['state'] = 'ready'; $cnt['ready']++;
         if ($d && $d['status'] === 'failed') {
@@ -296,7 +305,7 @@ if (!$canSend) { $sendBlockers[] = 'Sending to PMS is switched off.'; }
 if (!$activityOk) { $sendBlockers[] = 'The activity number is missing or not confirmed by PMS.'; }
 if ($today < $endDate) { $sendBlockers[] = 'The event has not ended yet (' . $endDate . ').'; }
 if ($cnt['unchecked'] > 0) { $sendBlockers[] = 'Check the practitioners against PMS first.'; }
-if ($cnt['ready'] === 0) { $sendBlockers[] = 'There is nothing left to send.'; }
+if ($cnt['ready'] === 0) { $sendBlockers[] = $cnt['awaiting'] > 0 ? 'Virtual points are waiting for the provider check.' : 'There is nothing left to send.'; }
 
 $h = static fn($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
 $fmtPoints = static fn(float $v): string => number_format($v, fmod($v, 1.0) === 0.0 ? 0 : 1);
@@ -307,7 +316,7 @@ $readyPts  = array_sum(array_map(static fn($r) => $r['state'] === 'ready' ? (flo
 $checked   = $total - $cnt['unchecked'];
 $withSugg  = count(array_filter($rows, static fn($r) => $r['state'] === 'excluded' && $r['sugg']));
 $idLabel   = ['match' => 'ID matches', 'partial' => 'ID starts the same', 'differs' => 'ID differs', 'none' => 'no ID to compare'];
-$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'ready' => 'Ready'];
+$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'awaiting' => 'Awaiting provider check', 'ready' => 'Ready'];
 
 $breadcrumbs = [
     ['label' => 'Dashboard', 'url' => '/index.php'],
@@ -412,6 +421,16 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </section>
     <?php endif; ?>
 
+    <?php $cleared = $clearance->find($eventId); ?>
+    <?php if ($cnt['awaiting'] > 0): ?>
+    <section class="pp-flash warn" aria-label="Awaiting the provider check">
+        <b><?= $cnt['awaiting'] ?> practitioner(s) with virtual attendance are held back.</b> Their points are sent once the provider's sheet has been checked.
+        <?php if (Auth::can('verify_provider_points')): ?><a class="pp-btn" href="/events/provider_check.php?token=<?= $viewToken ?>">Open Provider Check</a><?php endif; ?>
+    </section>
+    <?php elseif ($cleared): ?>
+    <p class="pp-note">Provider check <?= $cleared['kind'] === \VetBoard\ProviderClearance::WAIVED ? 'waived' : 'completed' ?> on <?= $h(date('d M Y', strtotime((string) $cleared['cleared_at']) ?: time())) ?>.</p>
+    <?php endif; ?>
+
     <section class="pp-card" aria-label="Steps">
         <div class="pp-steps">
             <div class="pp-step">
@@ -430,7 +449,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <div class="pp-step">
                 <span class="k">2 &middot; Review</span>
                 <span class="big"><?= $cnt['ready'] ?> ready</span>
-                <span class="pp-note"><?= $cnt['sent'] ?> already sent &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
+                <span class="pp-note"><?= $cnt['sent'] ?> already sent &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['awaiting'] ? ' &middot; ' . $cnt['awaiting'] . ' awaiting provider check' : '' ?><?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
                 <?php if ($withSugg > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $withSugg ?> not-in-PMS have possible matches to review</span><?php endif; ?>
                 <?php if ($flaggedPending > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $flaggedPending ?> flagged sign-in(s) still unreviewed, not included</span><?php endif; ?>
                 <div class="actions">

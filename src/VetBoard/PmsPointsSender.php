@@ -427,6 +427,10 @@ final class PmsPointsSender
     /** @return array{sent: int, failed: int, uncertain: int, message: string} */
     private function sendLocked(int $eventId, string $activityNumber, string $date, string $title, string $provider, array $items, ?int $staffId, array $result): array
     {
+        // Virtual points are never sent before the provider check, whatever list the caller built.
+        $awaiting = array_flip((new ProviderClearance($this->pdo))->awaiting($eventId));
+        $items    = array_values(array_filter($items, static fn($it) => !isset($awaiting[$it['reg_no']])));
+
         $batch  = date('YmdHis') . '-' . bin2hex(random_bytes(3));
         $num    = static fn(float $v) => fmod($v, 1.0) === 0.0 ? (int) $v : round($v, 2);
 
