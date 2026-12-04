@@ -68,8 +68,9 @@ final class PointsReduction
                  LEFT JOIN attendance a ON a.id = pl.attendance_id
                  WHERE pl.event_id = :event AND pl.reg_no = :reg
                    AND ((pl.kind = 'attendance' AND a.session_id = :s1 AND a.attendance_date = :d1)
-                     OR (pl.kind IN ('manual_award', 'reduction') AND pl.session_id = :s2 AND pl.bonus_date = :d2))",
-                [':event' => $eventId, ':reg' => $regNo, ':s1' => $sessionId, ':d1' => $date, ':s2' => $sessionId, ':d2' => $date]
+                     OR (pl.kind IN ('manual_award', 'reduction') AND pl.session_id = :s2 AND pl.bonus_date = :d2)
+                     OR (pl.kind = 'provider_adjustment' AND pl.bonus_date = :d3))",
+                [':event' => $eventId, ':reg' => $regNo, ':s1' => $sessionId, ':d1' => $date, ':s2' => $sessionId, ':d2' => $date, ':d3' => $date]
             ));
 
             if ($held <= 0) {

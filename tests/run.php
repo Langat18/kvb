@@ -204,9 +204,11 @@ $check('90 minutes late costs two points, 135 costs three', LateArrival::deducti
 $check('arriving before the start costs nothing', LateArrival::deductionTenths(-30) === 0);
 
 // Provider sheet: reading, tidying and refusing.
+use VetBoard\CsvCell;
 use VetBoard\MemberRef;
 use VetBoard\ProviderSheet;
 use VetBoard\ProviderSheetException;
+$check('spreadsheet formulas in a downloaded file are neutralised', CsvCell::safe('=SUM(A1)') === "'=SUM(A1)" && CsvCell::safe('+1') === "'+1" && CsvCell::safe('@x') === "'@x" && CsvCell::safe('Jane') === 'Jane' && CsvCell::safe('') === '' && CsvCell::safe(5) === '5');
 $check('plain and padded numbers are tidied', MemberRef::candidates('VTA 00177') === ['VTA00177'] && MemberRef::candidates('Vtc 02734') === ['VTC02734'] && MemberRef::candidates('2033') === ['2033']);
 $check('a short prefixed number is padded and also tried as typed', MemberRef::candidates('VTA0413') === ['VTA00413', 'VTA0413']);
 $check('text that is not a number gives no candidates', MemberRef::candidates('N/A') === [] && MemberRef::candidates('VB01592') === [] && MemberRef::candidates('') === []);

@@ -200,6 +200,75 @@ final class ProviderCheck
             : ['ok' => false, 'message' => 'That number was already dealt with.'];
     }
 
+    /** Leaves out every number that is still unmatched. Returns how many numbers were left out. */
+    public function skipAll(int $uploadId): int
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE provider_upload_rows SET resolution = 'skipped'
+             WHERE upload_id = :u AND reg_no IS NULL AND resolution = 'auto'
+             RETURNING member_ref"
+        );
+        $stmt->execute([':u' => $uploadId]);
+
+        return count(array_unique($stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** Matches a number to a person the staff member names, who must be registered for this event. @return array{ok: bool, message: string} */
+    public function resolveTo(int $uploadId, int $eventId, string $ref, string $regNo): array
+    {
+        $regNo = strtoupper(trim($regNo));
+        if ($regNo === '' || !isset($this->registeredNumbers($eventId)[$regNo])) {
+            return ['ok' => false, 'message' => 'That number is not registered for this event.'];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "UPDATE provider_upload_rows SET reg_no = :reg, resolution = 'chosen'
+             WHERE upload_id = :u AND member_ref = :ref AND reg_no IS NULL AND resolution = 'auto'"
+        );
+        $stmt->execute([':reg' => $regNo, ':u' => $uploadId, ':ref' => $ref]);
+
+        return $stmt->rowCount() > 0
+            ? ['ok' => true, 'message' => 'Matched to ' . $regNo . '.']
+            : ['ok' => false, 'message' => 'That number was already dealt with.'];
+    }
+
+    /** @param list<string> $regNos @return array<string, string> */
+    public function names(array $regNos): array
+    {
+        if ($regNos === []) {
+            return [];
+        }
+
+        $regNos = array_values(array_unique($regNos));
+        $stmt   = $this->pdo->prepare('SELECT reg_no, name FROM participants WHERE reg_no IN (' . implode(',', array_fill(0, count($regNos), '?')) . ')');
+        $stmt->execute($regNos);
+
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    /** People of this event whose points were already sent to PMS. @return array<string, true> */
+    public function sentToPms(int $eventId): array
+    {
+        $stmt = $this->pdo->prepare("SELECT DISTINCT reg_no FROM pms_points_sends WHERE event_id = :event AND status <> 'failed'");
+        $stmt->execute([':event' => $eventId]);
+
+        return array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+    }
+
+    /** Changes this sheet has already made. @return list<array{reg_no: string, name: string, day: string, points: float, reason: string}> */
+    public function adjustments(int $uploadId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT pl.reg_no, COALESCE(p.name, '') AS name, pl.bonus_date::text AS day, pl.points, pl.reason
+             FROM points_ledger pl LEFT JOIN participants p ON p.reg_no = pl.reg_no
+             WHERE pl.provider_upload_id = :u AND pl.kind = 'provider_adjustment'
+             ORDER BY p.name, pl.reg_no, pl.bonus_date"
+        );
+        $stmt->execute([':u' => $uploadId]);
+
+        return array_map(static fn(array $r): array => ['reg_no' => $r['reg_no'], 'name' => $r['name'], 'day' => $r['day'], 'points' => (float) $r['points'], 'reason' => $r['reason']], $stmt->fetchAll());
+    }
+
     /**
      * Sheet against system, per person per day, for people who attended virtually (or have no sign-in that day).
      * People with an on-site sign-in that day are never compared.
@@ -274,7 +343,7 @@ final class ProviderCheck
         $stmt = $this->pdo->prepare(
             "SELECT pl.reg_no, COALESCE(a.attendance_date, pl.bonus_date)::text AS day, SUM(pl.points) AS total
              FROM points_ledger pl LEFT JOIN attendance a ON a.id = pl.attendance_id
-             WHERE pl.event_id = :event AND pl.kind IN ('attendance', 'manual_award', 'reduction')
+             WHERE pl.event_id = :event AND pl.kind IN ('attendance', 'manual_award', 'reduction', 'provider_adjustment')
              GROUP BY pl.reg_no, COALESCE(a.attendance_date, pl.bonus_date)"
         );
         $stmt->execute([':event' => $eventId]);

@@ -37,7 +37,7 @@ final class RegistrationPurge
 
         $points = $this->pdo->prepare(
             "SELECT COALESCE(SUM(points), 0) FROM points_ledger
-             WHERE event_id = :event AND reg_no = :reg AND kind IN ('attendance', 'manual_award', 'reduction')"
+             WHERE event_id = :event AND reg_no = :reg AND kind IN ('attendance', 'manual_award', 'reduction', 'provider_adjustment')"
         );
         $points->execute([':event' => $eventId, ':reg' => $regNo]);
 
@@ -92,7 +92,7 @@ final class RegistrationPurge
             $manual = $this->pdo->prepare(
                 "SELECT bonus_date::text AS date, points, reason
                  FROM points_ledger
-                 WHERE event_id = :event AND reg_no = :reg AND kind IN ('manual_award', 'reduction')
+                 WHERE event_id = :event AND reg_no = :reg AND kind IN ('manual_award', 'reduction', 'provider_adjustment')
                  ORDER BY id"
             );
             $manual->execute([':event' => $eventId, ':reg' => $regNo]);
@@ -119,7 +119,7 @@ final class RegistrationPurge
             ]);
 
             $this->pdo
-                ->prepare("DELETE FROM points_ledger WHERE event_id = :event AND reg_no = :reg AND kind IN ('manual_award', 'reduction')")
+                ->prepare("DELETE FROM points_ledger WHERE event_id = :event AND reg_no = :reg AND kind IN ('manual_award', 'reduction', 'provider_adjustment')")
                 ->execute([':event' => $eventId, ':reg' => $regNo]);
 
             $this->pdo
