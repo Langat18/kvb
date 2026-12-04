@@ -409,6 +409,39 @@ try {
     $register($selfEv, $A);
     $check('people who registered themselves are not in the staff list', $svc->recentForEvent($selfEv) === [] && $svc->countForEvent($selfEv) === 0);
 
+    // ---- Provider sheet numbers checked against PMS --------------------------------------------------
+    $ppc  = new \VetBoard\ProviderPmsCheck($pdo, new \VetBoard\PmsClient('http://127.0.0.1:' . $port, 'test', 3, 2), $svc);
+    $evM  = $event();
+    $evMRow = ['id' => $evM, 'start_date' => $day1, 'end_date' => $day2, 'event_code' => 'REG/CPD-A/0002/2026'];
+    if (!$one("SELECT 1 FROM participants WHERE reg_no = 'VTC91111'")) { $person('VTC91111'); }
+    $register($evM, 'VTC91111');
+    $sheetRows = [];
+    foreach (['91111', 'VTC92222', 'VTC94444', '9333', 'VTC90909', 'N/A'] as $i => $ref) {
+        $sheetRows[] = ['row' => $i + 2, 'ref' => $ref, 'day' => 1, 'points' => 8.0];
+    }
+    $upM = $pc->store($evMRow, null, str_repeat('d', 64), 'pms.xlsx', ['code' => 'REG/CPD-A/0002/2026', 'rejected' => [], 'rows' => $sheetRows]);
+    $check('six numbers wait for PMS', $ppc->pending($upM) === 6);
+    $stepM = $ppc->check($upM, $evM);
+    $check('every number is asked about', $stepM['left'] === 0 && $stepM['unavailable'] === false);
+    $byRef = array_column($pc->unmatched($upM, $evM), null, 'ref');
+    $check('a number PMS holds under a person already registered is matched to them', !isset($byRef['91111']) && (string) $one("SELECT reg_no FROM provider_upload_rows WHERE upload_id = ? AND member_ref = '91111'", [$upM]) === 'VTC91111');
+    $check('a number PMS holds is shown with the name PMS holds', ($byRef['VTC92222']['pms_status'] ?? '') === 'found' && ($byRef['VTC92222']['pms_name'] ?? '') === 'Full Record');
+    $check('the same digits held under two prefixes are not guessed', ($byRef['9333']['pms_status'] ?? '') === 'ambiguous');
+    $check('a number PMS does not hold is reported so', ($byRef['VTC90909']['pms_status'] ?? '') === 'not_found' && ($byRef['N/A']['pms_status'] ?? '') === 'not_found');
+    $check('a complete PMS record is registered and matched', $ppc->registerFound($upM, $evMRow, 'VTC92222', $staffId, '127.0.0.1')['ok'] === true
+        && (int) $one("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND reg_no = 'VTC92222'", [$evM]) === 1
+        && (string) $one("SELECT name FROM participants WHERE reg_no = 'VTC92222'") === 'Full Record'
+        && (string) $one("SELECT reg_no FROM provider_upload_rows WHERE upload_id = ? AND member_ref = 'VTC92222'", [$upM]) === 'VTC92222');
+    $check('the registration says it came from the provider sheet', str_contains((string) $one("SELECT staff_note FROM registrations WHERE event_id = ? AND reg_no = 'VTC92222'", [$evM]), 'REG/CPD-A/0002/2026'));
+    $thin = $ppc->registerFound($upM, $evMRow, 'VTC94444', $staffId, '127.0.0.1');
+    $check('a PMS record with no email or phone is not registered', $thin['ok'] === false && str_contains($thin['message'], 'does not hold') && (int) $one("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND reg_no = 'VTC94444'", [$evM]) === 0);
+    $check('a number that cannot be registered is left for review, not retried', $ppc->registerBatch($upM, $evMRow, $staffId, '127.0.0.1')['left'] === 0 && (string) $one("SELECT MAX(pms_status) FROM provider_upload_rows WHERE upload_id = ? AND member_ref = 'VTC94444'", [$upM]) === 'review');
+    $check('numbers PMS does not hold can be left out together', $ppc->skipNotInPms($upM) === 2);
+    $cmpM = $pc->compare($upM, $evMRow);
+    $check('the registered person is offered the sheet points', count(array_filter($cmpM['rows'], static fn($r) => $r['reg_no'] === 'VTC92222' && $r['system'] === 0.0 && $r['file'] === 8.0)) === 1);
+    $applyM = (new \VetBoard\ProviderApply($pdo, $pc))->apply($upM, $evMRow, ['VTC92222|' . $day1], $staffId);
+    $check('applying credits a person who never signed in', $applyM['added'] === 1 && (string) $one("SELECT SUM(points) FROM points_ledger WHERE event_id = ? AND reg_no = 'VTC92222'", [$evM]) === '8.0');
+
     proc_terminate($mock);
     proc_close($mock);
 

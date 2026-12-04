@@ -11,6 +11,7 @@ use VetBoard\Event;
 use VetBoard\CsvCell;
 use VetBoard\ProviderApply;
 use VetBoard\ProviderCheck;
+use VetBoard\ProviderPmsCheck;
 use VetBoard\ProviderClearance;
 use VetBoard\ProviderSheet;
 use VetBoard\ProviderSheetException;
@@ -85,6 +86,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result = $action === 'match'
                     ? $check->resolveTo($post, $eventId, $ref, (string) ($_POST['reg_no'] ?? ''))
                     : $check->resolve($post, $eventId, $ref, $action);
+                $_SESSION[$result['ok'] ? 'provider_success' : 'provider_error'] = $result['message'];
+            }
+        }
+        header('Location: ' . $self . '&upload=' . $post . '#unmatched');
+        exit;
+    }
+
+    if (in_array($action, ['pms_check', 'pms_register_all'], true)) {
+        header('Content-Type: application/json');
+        $post = (int) ($_POST['upload'] ?? 0);
+        if ($check->find($post, $eventId) === null) {
+            echo json_encode(['left' => 0, 'message' => 'That check no longer exists.']);
+            exit;
+        }
+
+        $pmsCheck = new ProviderPmsCheck();
+        if ($action === 'pms_check') {
+            $step = $pmsCheck->check($post, $eventId);
+            if ($step['unavailable']) {
+                $_SESSION['provider_error'] = 'PMS did not answer for some numbers. Check again in a moment.';
+            }
+            echo json_encode(['left' => $step['unavailable'] ? 0 : $step['left'], 'message' => '']);
+        } else {
+            $step = $pmsCheck->registerBatch($post, $event, (int) $user['id'], \VetBoard\PmsAutofill::clientIp());
+            $tally = empty($_POST['first']) ? ($_SESSION['provider_register'] ?? ['done' => 0, 'failed' => 0]) : ['done' => 0, 'failed' => 0];
+            $tally['done']   += $step['done'];
+            $tally['failed'] += $step['failed'];
+            if ($step['left'] === 0) {
+                $_SESSION['provider_success'] = $tally['done'] . ' registered and matched.' . ($tally['failed'] > 0 ? ' ' . $tally['failed'] . ' need a look: PMS holds no ID, email or phone for them, or the ID differs.' : '');
+                unset($_SESSION['provider_register']);
+            } else {
+                $_SESSION['provider_register'] = $tally;
+            }
+            echo json_encode(['left' => $step['left'], 'message' => '']);
+        }
+        exit;
+    }
+
+    if ($action === 'pms_register' || $action === 'skip_missing') {
+        $post = (int) ($_POST['upload'] ?? 0);
+        if ($check->find($post, $eventId) !== null) {
+            if ($action === 'skip_missing') {
+                $_SESSION['provider_success'] = (new ProviderPmsCheck())->skipNotInPms($post) . ' number(s) not in PMS left out.';
+            } else {
+                $result = (new ProviderPmsCheck())->registerFound($post, $event, (string) ($_POST['ref'] ?? ''), (int) $user['id'], \VetBoard\PmsAutofill::clientIp());
                 $_SESSION[$result['ok'] ? 'provider_success' : 'provider_error'] = $result['message'];
             }
         }
@@ -315,35 +361,49 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </section>
 
     <?php if ($unmatched): ?>
-    <section class="sf-card" id="unmatched">
+    <?php
+        $pmsPending = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === null));
+        $pmsFound   = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === 'found'));
+        $pmsMissing = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === 'not_found'));
+        $pmsLabel   = ['not_found' => 'Not in PMS', 'ambiguous' => 'More than one in PMS', 'review' => 'Register from Register a Person'];
+    ?>
+    <section class="sf-card" id="unmatched" data-pc-ajax="<?= $h($self) ?>" data-csrf="<?= $h(Auth::csrfToken()) ?>" data-upload="<?= (int) $uploadId ?>">
         <div class="sf-card-h">
             <h2>Not matched (<?= count($unmatched) ?>)</h2>
-            <div class="pc-inline">
+            <div class="pc-tools">
+                <?php if ($pmsPending > 0): ?><button type="button" class="btn btn-primary btn-sm" data-pc-run="pms_check">Check <?= $pmsPending ?> in PMS</button><?php endif; ?>
+                <?php if ($pmsFound > 0): ?><button type="button" class="btn btn-primary btn-sm" data-pc-run="pms_register_all" data-pc-confirm="Register the <?= $pmsFound ?> people PMS found for this event?">Register <?= $pmsFound ?> found</button><?php endif; ?>
                 <a class="btn btn-ghost btn-sm" href="<?= $h($self . '&upload=' . $uploadId . '&export=unmatched') ?>">Download list</a>
                 <form method="POST" action="<?= $h($self) ?>" class="pc-inline">
                     <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
                     <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
+                    <?php if ($pmsMissing > 0): ?><button name="action" value="skip_missing" class="btn btn-ghost btn-sm" data-confirm="Leave out the <?= $pmsMissing ?> numbers PMS does not hold?">Skip <?= $pmsMissing ?> not in PMS</button><?php endif; ?>
                     <button name="action" value="skip_all" class="btn btn-ghost btn-sm" data-confirm="Leave out all <?= count($unmatched) ?> numbers?">Skip all</button>
                 </form>
             </div>
         </div>
+        <p class="pc-muted pc-pad pc-run-msg" data-pc-msg hidden></p>
         <div class="pc-scroll">
             <table class="data-table no-wrap no-cards">
-                <thead><tr><th>Sheet says</th><th>Closest in system</th><th>Match to</th></tr></thead>
+                <thead><tr><th>Sheet says</th><th>PMS</th><th>Match to</th></tr></thead>
                 <tbody>
                 <?php foreach ($unmatched as $u): ?>
                     <tr>
                         <td><?= $h($u['ref']) ?></td>
                         <td>
-                            <?php if ($u['suggestion']): ?>
-                                <?= $h($u['suggestion']) ?><?= $u['suggestion_name'] ? ' &middot; ' . $h($u['suggestion_name']) : '' ?>
-                            <?php else: ?><span class="pc-muted">No match</span><?php endif; ?>
+                            <?php if ($u['pms_status'] === 'found'): ?>
+                                <?= $h($u['pms_name']) ?> <span class="pc-muted pc-mono"><?= $h($u['pms_reg_no']) ?></span>
+                            <?php elseif ($u['pms_status'] !== null): ?>
+                                <span class="pc-tag"><?= $h($pmsLabel[$u['pms_status']] ?? '') ?></span>
+                            <?php else: ?><span class="pc-muted">Not checked</span><?php endif; ?>
+                            <?php if ($u['suggestion']): ?><div class="pc-muted">Registered: <?= $h($u['suggestion']) ?><?= $u['suggestion_name'] ? ' &middot; ' . $h($u['suggestion_name']) : '' ?></div><?php endif; ?>
                         </td>
                         <td>
                             <form method="POST" action="<?= $h($self) ?>" class="pc-inline">
                                 <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
                                 <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
                                 <input type="hidden" name="ref" value="<?= $h($u['ref']) ?>">
+                                <?php if ($u['pms_status'] === 'found'): ?><button name="action" value="pms_register" class="btn btn-primary btn-sm">Register</button><?php endif; ?>
                                 <?php if ($u['suggestion']): ?><button name="action" value="use" class="btn btn-ghost btn-sm">Use</button><?php endif; ?>
                                 <input type="text" name="reg_no" class="pc-reg" placeholder="Reg no" maxlength="12" aria-label="Registration number for <?= $h($u['ref']) ?>">
                                 <button name="action" value="match" class="btn btn-ghost btn-sm">Match</button>
