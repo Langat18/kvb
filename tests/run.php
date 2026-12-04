@@ -203,6 +203,53 @@ $check('45 to 89 minutes late costs one point', LateArrival::deductionTenths(45)
 $check('90 minutes late costs two points, 135 costs three', LateArrival::deductionTenths(90) === 20 && LateArrival::deductionTenths(135) === 30);
 $check('arriving before the start costs nothing', LateArrival::deductionTenths(-30) === 0);
 
+// Provider sheet: reading, tidying and refusing.
+use VetBoard\MemberRef;
+use VetBoard\ProviderSheet;
+use VetBoard\ProviderSheetException;
+$check('plain and padded numbers are tidied', MemberRef::candidates('VTA 00177') === ['VTA00177'] && MemberRef::candidates('Vtc 02734') === ['VTC02734'] && MemberRef::candidates('2033') === ['2033']);
+$check('a short prefixed number is padded and also tried as typed', MemberRef::candidates('VTA0413') === ['VTA00413', 'VTA0413']);
+$check('text that is not a number gives no candidates', MemberRef::candidates('N/A') === [] && MemberRef::candidates('VB01592') === [] && MemberRef::candidates('') === []);
+$check('the digits of a mistyped number are found', MemberRef::digits('VTV09257') === '9257' && MemberRef::digits('N/A') === null);
+
+$tmp = sys_get_temp_dir() . '/cpd_sheet_' . bin2hex(random_bytes(4));
+mkdir($tmp);
+$makeCsv = static function (string $name, string $body) use ($tmp): string { file_put_contents($tmp . '/' . $name, $body); return $tmp . '/' . $name; };
+$head = "Registration Number,CPD Provider,Day,Member Number,Member Name,Points\n";
+$good = $makeCsv('good.csv', $head . "REG/CPD-A/0963/2026,KVPA,DAY 1,VTA00177,Someone Made Up,8\nREG/CPD-A/0963/2026,KVPA,DAY 2,2033,Another Person,7.5\n");
+$parsed = ProviderSheet::parse($good, 'good.csv');
+$check('a good sheet is read, one row per member per day', count($parsed['rows']) === 2 && $parsed['code'] === 'REG/CPD-A/0963/2026' && $parsed['rows'][1]['day'] === 2 && $parsed['rows'][1]['points'] === 7.5);
+$check('names are never read into the result', !str_contains(json_encode($parsed), 'Someone'));
+$refuse = static function (string $path, string $name): bool { try { ProviderSheet::parse($path, $name); return false; } catch (ProviderSheetException) { return true; } };
+$check('a file with another extension is refused', $refuse($good, 'good.exe'));
+$check('an empty file is refused', $refuse($makeCsv('empty.csv', ''), 'empty.csv'));
+$check('a sheet without the needed columns is refused', $refuse($makeCsv('cols.csv', "A,B\n1,2\n"), 'cols.csv'));
+$check('a binary file called .csv is refused', $refuse($makeCsv('bin.csv', "PK\x03\x04\0\0\0"), 'bin.csv'));
+$check('a text file called .xlsx is refused', $refuse($makeCsv('fake.xlsx', $head . "x,y,1,2,3,4\n"), 'fake.xlsx'));
+$check('two activity numbers in one sheet are refused', $refuse($makeCsv('mixed.csv', $head . "AAA,K,DAY 1,1068,N,8\nBBB,K,DAY 1,1069,N,8\n"), 'mixed.csv'));
+$bad = ProviderSheet::parse($makeCsv('bad.csv', $head . "REG/X,K,DAY 1,1068,N,9\nREG/X,K,DAY 1,1069,N,7.25\nREG/X,K,DAY X,1070,N,8\nREG/X,K,DAY 1,,N,8\nREG/X,K,DAY 1,=1+1,N,8\nREG/X,K,DAY 1,1071,N,6.5\n"), 'bad.csv');
+$check('bad rows are rejected with a reason and good rows kept', count($bad['rows']) === 2 && count($bad['rejected']) === 4);
+$check('a formula in the member column is kept as plain text, never calculated', $bad['rows'][0]['ref'] === '=1+1');
+$big = $head; for ($i = 0; $i < ProviderSheet::MAX_ROWS + 30; $i++) { $big .= "REG/X,K,DAY 1,1068,N,8\n"; }
+$check('too many rows are refused', $refuse($makeCsv('big.csv', $big), 'big.csv'));
+
+$book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+$book->getActiveSheet()->fromArray([['Registration Number', 'Day', 'Member Number', 'Member Name', 'Points'], ['REG/X', 'DAY 1', 'VTA00177', 'Made Up', 8], ['REG/X', 'DAY 2', 1068, 'Made Up', 7.5], ['REG/X', 'DAY 2', 1069, 'Made Up', '=SUM(4,4)']]);
+$xlsx = $tmp . '/good.xlsx';
+(new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($xlsx);
+$px = ProviderSheet::parse($xlsx, 'good.xlsx');
+$check('an Excel sheet is read, numbers as text', count($px['rows']) === 2 && $px['rows'][1]['ref'] === '1068' && count($px['rejected']) === 1);
+$zipWith = static function (string $entry) use ($xlsx, $tmp): string {
+    $copy = $tmp . '/with_' . md5($entry) . '.xlsx'; copy($xlsx, $copy);
+    $z = new ZipArchive(); $z->open($copy); $z->addFromString($entry, 'x'); $z->close();
+    return $copy;
+};
+$check('a workbook with macros is refused', $refuse($zipWith('xl/vbaProject.bin'), 'macro.xlsx'));
+$check('a workbook linking to other files is refused', $refuse($zipWith('xl/externalLinks/externalLink1.xml'), 'links.xlsx'));
+$check('an archive with an escaping path is refused', $refuse($zipWith('../evil.xml'), 'path.xlsx'));
+$check('a zip that is not a workbook is refused', (function () use ($tmp, $refuse) { $f = $tmp . '/plain.xlsx'; $z = new ZipArchive(); $z->open($f, ZipArchive::CREATE); $z->addFromString('hello.txt', 'hi'); $z->close(); return $refuse($f, 'plain.xlsx'); })());
+array_map('unlink', glob($tmp . '/*')); rmdir($tmp);
+
 // Lockout against a real database (set TEST_DB_DSN, TEST_DB_USER, TEST_DB_PASS; skipped otherwise). Rolled back at the end.
 $dsn = getenv('TEST_DB_DSN');
 if ($dsn) {

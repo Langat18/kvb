@@ -134,6 +134,9 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <?php if (Auth::can('manage_events') || Auth::can('send_pms_points')): ?>
                 <a href="/events/pms_points.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">PMS Points</a>
             <?php endif; ?>
+            <?php if (Auth::can('verify_provider_points')): ?>
+                <a href="/events/provider_check.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Provider Check</a>
+            <?php endif; ?>
             <?php if (Auth::can('record_manual_attendance')): ?>
                 <a href="/events/attend_manual.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Record Manual Attendance</a>
                 <a href="/events/register_for.php?token=<?= urlencode($event['view_token']) ?>" class="btn btn-ghost">Register a Person</a>

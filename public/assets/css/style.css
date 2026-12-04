@@ -1343,3 +1343,15 @@ input, select, textarea { border-radius: 10px; }
 .sf-empty, .sf-more { margin: 0; padding: 1rem 1.25rem; font-size: .85rem; color: var(--text-muted); }
 .sf-more { border-top: 1px solid var(--line, #e2e8f0); font-size: .78rem; }
 @media (max-width: 900px) { .sf-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* Provider check */
+.pc-meta { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.pc-ok { color: #14612c; font-weight: 600; }
+.pc-muted { color: var(--text-muted, #4a5260); font-size: .9rem; }
+.pc-stats { display: flex; flex-wrap: wrap; gap: 2.5rem; }
+.pc-stats b { display: block; font-size: 1.9rem; line-height: 1.1; }
+.pc-stats span { color: var(--text-muted, #4a5260); font-size: .9rem; }
+.pc-inline { display: flex; gap: .4rem; margin: 0; }
+.sf > .sf-card { margin-bottom: 1rem; }
+.pc-pad { padding: 1.25rem 1.5rem; }
+.pc-stats + .pc-muted { margin: 1rem 0 0; }
