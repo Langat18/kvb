@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../config/database.php';
 use VetBoard\Auth;
 use VetBoard\Event;
 use VetBoard\ProviderCheck;
+use VetBoard\ProviderClearance;
 use VetBoard\ProviderSheet;
 use VetBoard\ProviderSheetException;
 
@@ -25,7 +26,8 @@ if (!$event) {
     exit;
 }
 
-$check    = new ProviderCheck();
+$check     = new ProviderCheck();
+$clearance = new ProviderClearance();
 $eventId  = (int) $event['id'];
 $viewUrl  = '/events/view.php?token=' . urlencode($token);
 $self     = '/events/provider_check.php?token=' . urlencode($token);
@@ -81,10 +83,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'clear' || $action === 'waive') {
+        $post = (int) ($_POST['upload'] ?? 0);
+        try {
+            if ($action === 'clear') {
+                if ($check->find($post, $eventId) === null) {
+                    throw new ProviderSheetException('Open a checked sheet first.');
+                }
+                if ($check->unmatched($post, $eventId) !== []) {
+                    throw new ProviderSheetException('Use or skip the numbers that were not matched first.');
+                }
+                $clearance->clear($eventId, (int) $user['id'], ProviderClearance::CHECKED, $post, '');
+                $_SESSION['provider_success'] = 'Check completed. Virtual points can now go to PMS.';
+            } else {
+                $note = trim((string) ($_POST['note'] ?? ''));
+                if ($note === '') {
+                    throw new ProviderSheetException('Say why there is no sheet.');
+                }
+                $clearance->clear($eventId, (int) $user['id'], ProviderClearance::WAIVED, null, $note);
+                $_SESSION['provider_success'] = 'Virtual points released without a sheet.';
+            }
+        } catch (ProviderSheetException $e) {
+            $_SESSION['provider_error'] = $e->getMessage();
+        }
+        header('Location: ' . $self . ($action === 'clear' ? '&upload=' . $post : ''));
+        exit;
+    }
+
     header('Location: ' . $self);
     exit;
 }
 
+$cleared = $clearance->find($eventId);
 $success = $_SESSION['provider_success'] ?? null;
 $error   = $_SESSION['provider_error'] ?? null;
 unset($_SESSION['provider_success'], $_SESSION['provider_error']);
@@ -130,6 +160,16 @@ require __DIR__ . '/../templates/sidebar_data.php';
     <?php if ($success): ?><div class="alert alert-success"><?= $h($success) ?></div><?php endif; ?>
     <?php if ($error): ?><div class="alert alert-danger"><?= $h($error) ?></div><?php endif; ?>
 
+<?php if ($cleared): ?>
+    <section class="sf-card pc-pad pc-meta">
+        <div>
+            <strong><?= $cleared['kind'] === ProviderClearance::WAIVED ? 'Released without a sheet' : 'Check completed' ?></strong>
+            <div class="pc-muted"><?= $h(date('d M Y, H:i', strtotime((string) $cleared['cleared_at']))) ?><?= $cleared['staff_name'] ? ' &middot; ' . $h($cleared['staff_name']) : '' ?><?= $cleared['note'] !== '' ? ' &middot; ' . $h($cleared['note']) : '' ?></div>
+        </div>
+        <span class="pc-ok">Virtual points can go to PMS</span>
+    </section>
+<?php endif; ?>
+
 <?php if (!$upload): ?>
     <section class="sf-card">
         <div class="sf-card-h"><h2>Provider sheet</h2></div>
@@ -144,6 +184,21 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <div class="sf-actions"><button type="submit" class="btn btn-primary">Check sheet</button></div>
         </form>
     </section>
+
+    <?php if (!$cleared): ?>
+    <section class="sf-card">
+        <div class="sf-card-h"><h2>No sheet from the provider</h2></div>
+        <form method="POST" action="<?= $h($self) ?>" class="sf-card-b">
+            <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
+            <input type="hidden" name="action" value="waive">
+            <div class="sf-field">
+                <label for="note">Reason</label>
+                <input type="text" id="note" name="note" maxlength="300" required>
+            </div>
+            <div class="sf-actions"><button type="submit" class="btn btn-ghost" data-confirm="Release the virtual points to PMS without a provider sheet?">Release virtual points</button></div>
+        </form>
+    </section>
+    <?php endif; ?>
 
     <?php if ($recent): ?>
     <section class="sf-card">
@@ -227,6 +282,13 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </section>
     <?php endif; ?>
 
+    <?php if (!$cleared): ?>
+    <form method="POST" action="<?= $h($self) ?>" class="pc-inline">
+        <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
+        <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
+        <button name="action" value="clear" class="btn btn-primary"<?= $unmatched ? ' disabled' : '' ?> data-confirm="Mark this check complete and let virtual points go to PMS?">Mark check complete</button>
+    </form>
+    <?php endif; ?>
     <a href="<?= $h($self) ?>" class="btn btn-ghost">Upload a different sheet</a>
 <?php endif; ?>
 </div>
