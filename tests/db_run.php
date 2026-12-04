@@ -135,6 +135,24 @@ try {
     $check('the database refuses a second ledger row for one sign-in',
         $sqlstate(static fn() => $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason) VALUES (?, ?, ?, 1, 'dup')")->execute([$a1, $A, $ev])) === '23505');
 
+    // ---- Points split by method ---------------------------------------------------------------
+    $PM = 'VTC' . random_int(10000, 99999);
+    $person($PM);
+    $evP = $event();
+    $sP1 = $session($evP, 'On-site one', '2.5');
+    $sP2 = $session($evP, 'Virtual one', '3');
+    $rP  = $register($evP, $PM);
+    $aOn = $signIn($rP, $sP1, $day1);
+    $pay($aOn, $rP, $sP1);
+    $aVi = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'virtual', ?) RETURNING id", [$rP, $sP2, $day1]);
+    $pay($aVi, $rP, $sP2);
+    $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind, bonus_date, session_id) VALUES (NULL, ?, ?, 1, 'staff', 'manual_award', ?, ?)")->execute([$PM, $evP, $day1, $sP2]);
+    (new PointsReduction($pdo))->reduce($evP, $PM, $sP2, $day1, '0.5', 'Left early', null);
+    $split = (new \VetBoard\PointsByMethod($pdo))->totals($evP);
+    $check('points are split into on-site, virtual and staff entries', $split['onsite'] === 2.5 && $split['virtual'] === 3.0 && $split['staff'] === 0.5);
+    $check('the split adds up to what the person holds', $split['total'] === (float) $total($evP, $PM));
+    $check('a day with nothing on it shows zero', (new \VetBoard\PointsByMethod($pdo))->totals($evP, '2001-01-01')['total'] === 0.0);
+
     // ---- Late arrival: one point off for every 45 minutes after the session started ---------
     $LA = 'VTC' . random_int(10000, 99999);
     $person($LA);

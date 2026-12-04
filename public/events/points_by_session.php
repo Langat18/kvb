@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../config/database.php';
 use VetBoard\Auth;
 use VetBoard\DailyRegister;
 use VetBoard\Event;
+use VetBoard\PointsByMethod;
 use VetBoard\Registration;
 use VetBoard\Security;
 
@@ -254,6 +255,8 @@ $totalPoints = array_sum(array_map('floatval', array_column($rows, 'points_award
 
     <?php if ($rows): ?>
         <p class="ps-foot"><?= count($rows) ?> sign-ins by <?= $people ?> people &middot; <?= \VetBoard\Points::format($totalPoints) ?> points awarded</p>
+        <?php $split = (new PointsByMethod())->totals($eventId, $selectedDate); ?>
+        <p class="ps-foot">On-site <?= \VetBoard\Points::format($split['onsite']) ?> &middot; Virtual <?= \VetBoard\Points::format($split['virtual']) ?> &middot; Added by staff <?= \VetBoard\Points::format($split['staff']) ?><?= $split['presenter'] > 0 ? ' &middot; Presenter bonus ' . \VetBoard\Points::format($split['presenter']) : '' ?></p>
     <?php endif; ?>
 </main>
 <script src="/assets/js/ui-actions.js?v=<?= \VetBoard\Assets::version('/assets/js/ui-actions.js') ?>" defer></script>
