@@ -126,11 +126,37 @@ final class ProviderCheck
         return $row === false ? null : $row;
     }
 
+    /**
+     * Removes an upload that changed nothing. One that points were applied from, or that completed the check, is kept
+     * as the record of why those points exist.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function remove(int $uploadId, int $eventId): array
+    {
+        if ($this->find($uploadId, $eventId) === null) {
+            return ['ok' => false, 'message' => 'That check no longer exists.'];
+        }
+
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM provider_uploads u WHERE u.id = :id AND u.event_id = :event
+               AND NOT EXISTS (SELECT 1 FROM points_ledger pl WHERE pl.provider_upload_id = u.id)
+               AND NOT EXISTS (SELECT 1 FROM provider_clearances c WHERE c.upload_id = u.id)'
+        );
+        $stmt->execute([':id' => $uploadId, ':event' => $eventId]);
+
+        return $stmt->rowCount() === 1
+            ? ['ok' => true, 'message' => 'Check removed.']
+            : ['ok' => false, 'message' => 'Points were applied from this check, so it is kept as the record.'];
+    }
+
     /** @return list<array<string, mixed>> */
-    public function recent(int $eventId, int $limit = 5): array
+    public function recent(int $eventId, int $limit = 25): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT u.id, u.file_name, u.row_count, u.created_at, s.name AS staff_name
+            'SELECT u.id, u.file_name, u.row_count, u.created_at, s.name AS staff_name,
+                    (EXISTS (SELECT 1 FROM points_ledger pl WHERE pl.provider_upload_id = u.id)
+                     OR EXISTS (SELECT 1 FROM provider_clearances c WHERE c.upload_id = u.id)) AS in_use
              FROM provider_uploads u LEFT JOIN staff s ON s.id = u.uploaded_by
              WHERE u.event_id = :event ORDER BY u.id DESC LIMIT ' . (int) $limit
         );

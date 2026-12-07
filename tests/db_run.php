@@ -373,6 +373,11 @@ try {
         return false;
     })());
     $check('a released person goes to PMS with their points as they are', $cl->release($evZ, [$Z2], $staffId, 'Provider confirmed the attendance') === 1 && $cl->awaiting($evZ) === [] && $cl->suspended($evZ) === [$Z2 => 'released']);
+    $upR1 = $pc->store($evZRow, null, str_repeat('f', 64), 'spare.xlsx', ['code' => 'REG/CPD-A/0003/2026', 'rejected' => [], 'rows' => [['row' => 2, 'ref' => $Z1, 'day' => 1, 'points' => 3.0]]]);
+    $check('an upload nothing was applied from can be removed with its rows', $pc->remove($upR1, (int) $evZRow['id'])['ok'] === true && $pc->find($upR1, (int) $evZRow['id']) === null && (int) $one('SELECT count(*) FROM provider_upload_rows WHERE upload_id = ?', [$upR1]) === 0);
+    $check('an upload from another event cannot be removed', $pc->remove($upZ, (int) $evC)['ok'] === false && $pc->find($upZ, (int) $evZRow['id']) !== null);
+    $check('the upload that completed the check is kept', $pc->remove($upZ, (int) $evZRow['id'])['ok'] === false && $pc->find($upZ, (int) $evZRow['id']) !== null);
+    $check('recent marks the upload in use', array_column(array_filter($pc->recent((int) $evZRow['id']), static fn($r) => (int) $r['id'] === $upZ), 'in_use') === [true]);
     $check('releasing twice changes nothing', $cl->release($evZ, [$Z2], $staffId, 'Again') === 0);
 
     // ---- Registration: one per person per event ---------------------------------------------
