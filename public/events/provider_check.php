@@ -76,6 +76,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'remove') {
+        $result = $check->remove((int) ($_POST['upload'] ?? 0), $eventId);
+        $_SESSION[$result['ok'] ? 'provider_success' : 'provider_error'] = $result['message'];
+        header('Location: ' . $self);
+        exit;
+    }
+
     if (in_array($action, ['use', 'skip', 'match', 'skip_all'], true)) {
         $post = (int) ($_POST['upload'] ?? 0);
         if ($check->find($post, $eventId) !== null) {
@@ -353,7 +360,16 @@ require __DIR__ . '/../templates/sidebar_data.php';
                         <td><?= $h($r['file_name']) ?></td>
                         <td><?= $h($r['staff_name'] ?? '') ?></td>
                         <td><?= (int) $r['row_count'] ?></td>
-                        <td><a href="<?= $h($self . '&upload=' . (int) $r['id']) ?>">Open</a></td>
+                        <td class="pc-row-actions">
+                            <a href="<?= $h($self . '&upload=' . (int) $r['id']) ?>">Open</a>
+                            <?php if (empty($r['in_use'])): ?>
+                            <form method="post" action="<?= $h($self) ?>" class="pc-inline">
+                                <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
+                                <input type="hidden" name="upload" value="<?= (int) $r['id'] ?>">
+                                <button name="action" value="remove" class="pc-link-btn" data-confirm="Remove this uploaded file?">Remove</button>
+                            </form>
+                            <?php else: ?><span class="pc-muted" title="Points were applied from this check">In use</span><?php endif; ?>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

@@ -1382,3 +1382,7 @@ input, select, textarea { border-radius: 10px; }
 .data-table th.pc-tick, .data-table td.pc-tick { width: 2.5rem; padding-right: 0; text-align: center; }
 .pc-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .pc-run-msg { margin: 0; border-bottom: 1px solid var(--line, #e2e8f0); }
+
+.pc-row-actions { display: flex; align-items: center; gap: 1rem; white-space: nowrap; }
+.pc-row-actions form { margin: 0; }
+.pc-link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--danger, #b42318); text-decoration: underline; cursor: pointer; }
