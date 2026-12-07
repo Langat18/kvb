@@ -366,7 +366,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                             <form method="post" action="<?= $h($self) ?>" class="pc-inline">
                                 <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
                                 <input type="hidden" name="upload" value="<?= (int) $r['id'] ?>">
-                                <button name="action" value="remove" class="pc-link-btn" data-confirm="Remove this uploaded file? Nothing was applied from it.">Remove</button>
+                                <button name="action" value="remove" class="pc-link-btn" data-confirm="Remove this uploaded file?">Remove</button>
                             </form>
                             <?php else: ?><span class="pc-muted" title="Points were applied from this check">In use</span><?php endif; ?>
                         </td>
