@@ -282,7 +282,8 @@ try {
     $cl = new \VetBoard\ProviderClearance($pdo);
     $staffId = (int) $one("INSERT INTO staff (name, email, password_hash, role_id) VALUES ('Clearance Staff', ?, 'x', (SELECT id FROM roles ORDER BY id LIMIT 1)) RETURNING id", [$uid() . '@staff.test']);
     $held = $cl->awaiting($evC);
-    $check('on an event with virtual attendance everyone with points is held back, on-site people too', array_diff([$PA, $PB, $PC, $PD, $PE], $held) === [] && count($held) === 5);
+    $onsiteOnly = (int) $one("SELECT count(*) FROM points_ledger pl WHERE pl.event_id = ? AND NOT EXISTS (SELECT 1 FROM attendance a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = pl.event_id AND r.reg_no = pl.reg_no AND a.method = 'virtual')", [$evC]);
+    $check('before the check, virtual attendees are held and on-site-only people are not', $held !== [] && $onsiteOnly > 0 && count($held) === (int) $one('SELECT count(DISTINCT reg_no) FROM points_ledger WHERE event_id = ?', [$evC]) - $onsiteOnly);
     $evO = $event();
     $ridO = $register($evO, $PC);
     $aidO = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'onsite', ?) RETURNING id", [$ridO, $session($evO, 'Day', '3'), $day1]);
@@ -364,7 +365,7 @@ try {
     $check('two different figures for one person and day are reported with both', $cmpZ['ambiguous'] === 1 && $cmpZ['conflicts'][0]['low'] === 2.0 && $cmpZ['conflicts'][0]['high'] === 3.0);
     $check('someone missing from the sheet is listed, someone with no points is not', array_column($cmpZ['not_in_sheet'], 'reg_no') === [$Z2]);
     $check('choosing a figure sets the other aside', $pc->chooseFigure($upZ, $Z1, 1, 3.0) === true && $pc->compare($upZ, $evZRow)['ambiguous'] === 0 && $pc->compare($upZ, $evZRow)['agree'] === 1);
-    $check('before the check everyone on the event is held', array_diff([$Z1, $Z2], $cl->awaiting($evZ)) === []);
+    $check('before the check the virtual attendees are held', array_diff([$Z1, $Z2], $cl->awaiting($evZ)) === []);
     (new \VetBoard\ProviderApply($pdo, $pc))->complete($upZ, $evZRow, $staffId, '');
     $check('after the check only the person missing from the sheet stays suspended', $cl->awaiting($evZ) === [$Z2] && $cl->suspended($evZ) === [$Z2 => 'suspended']);
     $check('a release needs a reason', (static function () use ($cl, $evZ, $Z2, $staffId): bool {

@@ -427,7 +427,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
         <?php if ($cleared): ?>
         <b><?= $cnt['awaiting'] ?> virtual attendee(s) are suspended.</b> The provider's sheet does not list them. Decide on them in Provider Check.
         <?php else: ?>
-        <b>Points are held back until the provider check is completed.</b> This event has virtual attendance, so nobody is sent before then.
+        <b>Virtual points are held back until the provider check is completed.</b> Virtual attendees wait for it; on-site attendees can be sent now.
         <?php endif; ?>
         <?php if (Auth::can('verify_provider_points')): ?><a class="pp-btn" href="/events/provider_check.php?token=<?= $viewToken ?>">Open Provider Check</a><?php endif; ?>
     </section>

@@ -37,7 +37,7 @@ final class ProviderClearance
     }
 
     /**
-     * Who PMS must not hear about yet. On an event with virtual attendance, everyone with points waits for the provider check.
+     * Who PMS must not hear about yet. Before the check, anyone who attended virtually, or was credited from the sheet, waits; on-site attendees go straight to PMS.
      * Once the check is done, only people it left suspended wait, until staff release them. @return list<string>
      */
     public function awaiting(int $eventId): array
@@ -49,7 +49,9 @@ final class ProviderClearance
         $stmt = $this->pdo->prepare(
             "SELECT DISTINCT pl.reg_no FROM points_ledger pl
              WHERE pl.event_id = :event
-               AND EXISTS (SELECT 1 FROM attendance a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = :event2 AND a.method = 'virtual')
+               AND (pl.kind = 'provider_adjustment'
+                    OR EXISTS (SELECT 1 FROM attendance a JOIN registrations r ON r.id = a.registration_id
+                               WHERE r.event_id = :event2 AND r.reg_no = pl.reg_no AND a.method = 'virtual'))
              ORDER BY pl.reg_no"
         );
         $stmt->execute([':event' => $eventId, ':event2' => $eventId]);
