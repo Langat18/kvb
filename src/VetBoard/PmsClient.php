@@ -117,9 +117,24 @@ final class PmsClient
         }
 
         curl_multi_close($mh);
+        $this->logFailures($out);
         $this->settle($out);
 
         return $out;
+    }
+
+    /** One log line per batch that had failures: how many, and the HTTP codes. Registration numbers are never logged. */
+    private function logFailures(array $results): void
+    {
+        $failed = array_filter($results, static fn(array $r): bool => $r['status'] === self::UNAVAILABLE);
+        if ($failed === []) {
+            return;
+        }
+
+        $codes = array_count_values(array_map(static fn(array $r): string => (string) $r['http'], $failed));
+        ksort($codes);
+        $slowest = max(array_column($failed, 'ms'));
+        error_log(sprintf('PMS lookup batch: %d of %d failed (http %s), slowest %dms', count($failed), count($results), json_encode($codes), $slowest));
     }
 
     /** Pauses PMS calls after a refusal or no answer, and lifts the pause on any real answer. */

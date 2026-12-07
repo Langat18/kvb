@@ -24,7 +24,7 @@ final class ProviderPmsCheck
     public function __construct(?PDO $pdo = null, ?PmsClient $client = null, ?StaffRegistration $registration = null, ?Participant $participants = null)
     {
         $this->pdo          = $pdo ?? Database::getInstance()->getPdo();
-        $this->client       = $client ?? new PmsClient(null, null, 6, 3, new PmsBreaker());
+        $this->client       = $client ?? new PmsClient(null, null, 8, 3);
         $this->registration = $registration ?? new StaffRegistration($this->pdo);
         $this->participants = $participants ?? new Participant();
     }
@@ -67,7 +67,13 @@ final class ProviderPmsCheck
             $asked = array_merge($asked, $list);
         }
 
-        $replies     = $asked === [] ? [] : $this->client->registrations(array_values(array_unique($asked)));
+        $asked   = array_values(array_unique($asked));
+        $replies = $asked === [] ? [] : $this->client->registrations($asked);
+        $failed  = array_values(array_filter($asked, static fn(string $r): bool => ($replies[$r]['status'] ?? PmsClient::UNAVAILABLE) === PmsClient::UNAVAILABLE));
+        if ($failed !== [] && count($failed) < count($asked)) {
+            usleep(800000);
+            $replies = array_merge($replies, $this->client->registrations($failed, 3));
+        }
         $registered  = $this->registeredNumbers($eventId);
         $unavailable = false;
 
