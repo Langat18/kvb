@@ -25,7 +25,8 @@ if (!$event) {
     exit;
 }
 
-$self = '/events/register_for.php?token=' . urlencode($token);
+$fromUpload = (int) ($_GET['upload'] ?? 0);
+$self = '/events/register_for.php?token=' . urlencode($token) . ($fromUpload > 0 ? '&upload=' . $fromUpload : '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!Auth::validateCsrf($_POST['csrf_token'] ?? '')) {
@@ -55,6 +56,10 @@ $success = $_SESSION['reg_for_success'] ?? null;
 $error   = $_SESSION['reg_for_error']   ?? null;
 $form    = $_SESSION['reg_for_form']    ?? [];
 unset($_SESSION['reg_for_success'], $_SESSION['reg_for_error'], $_SESSION['reg_for_form']);
+
+if ($form === [] && $fromUpload > 0 && \VetBoard\RegNo::isValid(\VetBoard\RegNo::normalise((string) ($_GET['reg_no'] ?? '')))) {
+    $form = ['reg_no' => \VetBoard\RegNo::normalise((string) $_GET['reg_no']), 'name' => mb_substr(trim((string) ($_GET['name'] ?? '')), 0, 120), 'note' => 'Attended virtually per the provider sheet'];
+}
 
 $staffSvc = new StaffRegistration();
 $recent   = $staffSvc->recentForEvent((int) $event['id'], 8);
@@ -92,7 +97,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <h1>Register a person</h1>
             <p>For people who cannot use the public form.</p>
         </div>
-        <a href="<?= $h($viewUrl) ?>" class="btn btn-ghost">Back to event</a>
+        <a href="<?= $h($fromUpload > 0 ? '/events/provider_check.php?token=' . urlencode($token) . '&upload=' . $fromUpload : $viewUrl) ?>" class="btn btn-ghost"><?= $fromUpload > 0 ? 'Back to provider check' : 'Back to event' ?></a>
     </div>
 
     <?php if ($success): ?><div class="alert alert-success"><?= $h($success) ?></div><?php endif; ?>
@@ -101,7 +106,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
     <div class="sf-layout">
     <section class="sf-card">
         <div class="sf-card-h"><h2>Person details</h2></div>
-        <form method="POST" action="<?= $h('/events/register_for.php?token=' . urlencode($token)) ?>" class="sf-card-b" autocomplete="off">
+        <form method="POST" action="<?= $h($self) ?>" class="sf-card-b" autocomplete="off">
             <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
 
             <div class="sf-grid">

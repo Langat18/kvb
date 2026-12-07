@@ -95,7 +95,12 @@ final class ProviderPmsCheck
                     $this->matchTo($uploadId, (string) $ref, $canon);
                     continue;
                 }
-                $this->record($uploadId, (string) $ref, 'found', $canon, mb_substr(PmsAutofill::fullName($found[$canon]), 0, 120));
+                $missing = $this->participants->findByRegNo($canon) ? [] : self::missingDetails($found[$canon]);
+                $this->record(
+                    $uploadId, (string) $ref, $missing === [] ? 'found' : 'review', $canon,
+                    mb_substr(PmsAutofill::fullName($found[$canon]), 0, 120),
+                    $missing === [] ? null : 'PMS holds no ' . implode(', ', $missing) . ' for this person.'
+                );
             } else {
                 $this->record($uploadId, (string) $ref, $found === [] ? 'not_found' : 'ambiguous', null, null);
             }
@@ -151,6 +156,8 @@ final class ProviderPmsCheck
         $result = $this->registration->register((int) $event['id'], $details + ['reg_no' => $regNo, 'note' => 'Provider sheet ' . $code], $staffId, $ip);
 
         if (!$result['ok']) {
+            $this->markTried($uploadId, $ref, $result['message']);
+
             return ['ok' => false, 'message' => $result['message']];
         }
 
@@ -181,7 +188,7 @@ final class ProviderPmsCheck
             } else {
                 $out['failed']++;
                 $out['note'] = $one['message'];
-                $this->markTried($uploadId, (string) $ref);
+                $this->markTried($uploadId, (string) $ref, $one['message']);
             }
         }
 
@@ -222,21 +229,38 @@ final class ProviderPmsCheck
         )->execute([':reg' => $regNo, ':u' => $uploadId, ':ref' => $ref]);
     }
 
-    private function record(int $uploadId, string $ref, string $status, ?string $pmsReg, ?string $pmsName): void
+    private function record(int $uploadId, string $ref, string $status, ?string $pmsReg, ?string $pmsName, ?string $note = null): void
     {
         $this->pdo->prepare(
-            "UPDATE provider_upload_rows SET pms_status = :s, pms_reg_no = :p, pms_name = :n
+            "UPDATE provider_upload_rows SET pms_status = :s, pms_reg_no = :p, pms_name = :n, pms_note = :note
              WHERE upload_id = :u AND member_ref = :ref AND reg_no IS NULL AND resolution = 'auto'"
-        )->execute([':s' => $status, ':p' => $pmsReg, ':n' => $pmsName, ':u' => $uploadId, ':ref' => $ref]);
+        )->execute([':s' => $status, ':p' => $pmsReg, ':n' => $pmsName, ':note' => $note, ':u' => $uploadId, ':ref' => $ref]);
+    }
+
+    /** @return list<string> what PMS does not hold that a registration needs */
+    private static function missingDetails(array $pms): array
+    {
+        $missing = [];
+        if (PmsAutofill::idFrom($pms) === '') {
+            $missing[] = 'ID';
+        }
+        if (filter_var(strtolower(trim((string) ($pms['email'] ?? ''))), FILTER_VALIDATE_EMAIL) === false) {
+            $missing[] = 'email';
+        }
+        if (trim((string) ($pms['phone_number'] ?? '')) === '') {
+            $missing[] = 'phone';
+        }
+
+        return $missing;
     }
 
     /** A number PMS knows but that could not be registered is left for staff to look at, and is not tried again. */
-    private function markTried(int $uploadId, string $ref): void
+    private function markTried(int $uploadId, string $ref, string $note): void
     {
         $this->pdo->prepare(
-            "UPDATE provider_upload_rows SET pms_status = 'review'
+            "UPDATE provider_upload_rows SET pms_status = 'review', pms_note = :note
              WHERE upload_id = :u AND member_ref = :ref AND reg_no IS NULL AND resolution = 'auto' AND pms_status = 'found'"
-        )->execute([':u' => $uploadId, ':ref' => $ref]);
+        )->execute([':note' => mb_substr($note, 0, 160), ':u' => $uploadId, ':ref' => $ref]);
     }
 
     private function foundLeft(int $uploadId): int

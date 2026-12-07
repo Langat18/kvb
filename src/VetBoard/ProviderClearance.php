@@ -36,22 +36,72 @@ final class ProviderClearance
         return $row ?: null;
     }
 
-    /** Registration numbers whose points include virtual attendance, or none once the event is cleared. @return list<string> */
+    /**
+     * Who PMS must not hear about yet. On an event with virtual attendance, everyone with points waits for the provider check.
+     * Once the check is done, only people it left suspended wait, until staff release them. @return list<string>
+     */
     public function awaiting(int $eventId): array
     {
         if ($this->find($eventId) !== null) {
-            return [];
+            return array_keys($this->suspended($eventId, false));
         }
 
         $stmt = $this->pdo->prepare(
-            "SELECT DISTINCT pl.reg_no
-             FROM points_ledger pl JOIN attendance a ON a.id = pl.attendance_id
-             WHERE pl.event_id = :event AND pl.kind = 'attendance' AND a.method = 'virtual'
+            "SELECT DISTINCT pl.reg_no FROM points_ledger pl
+             WHERE pl.event_id = :event
+               AND EXISTS (SELECT 1 FROM attendance a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = :event2 AND a.method = 'virtual')
              ORDER BY pl.reg_no"
+        );
+        $stmt->execute([':event' => $eventId, ':event2' => $eventId]);
+
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Suspends the people the check found missing from the sheet. Someone already suspended or released is left as they are. @param list<string> $regNos */
+    public function suspend(int $eventId, ?int $uploadId, array $regNos): void
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO provider_suspensions (event_id, reg_no, upload_id) VALUES (:event, :reg, :upload) ON CONFLICT (event_id, reg_no) DO NOTHING'
+        );
+        foreach (array_unique($regNos) as $reg) {
+            $stmt->execute([':event' => $eventId, ':reg' => $reg, ':upload' => $uploadId]);
+        }
+    }
+
+    /**
+     * Releases suspended people to PMS with their points as they are. Returns how many were released.
+     * @param list<string> $regNos
+     */
+    public function release(int $eventId, array $regNos, int $staffId, string $note): int
+    {
+        $note = trim(mb_substr($note, 0, 300));
+        if ($note === '') {
+            throw new \InvalidArgumentException('Say why they are being released.');
+        }
+
+        $stmt = $this->pdo->prepare(
+            'UPDATE provider_suspensions SET released_by = :staff, released_at = now(), release_note = :note
+             WHERE event_id = :event AND reg_no = :reg AND released_at IS NULL'
+        );
+        $released = 0;
+        foreach (array_unique($regNos) as $reg) {
+            $stmt->execute([':staff' => $staffId, ':note' => $note, ':event' => $eventId, ':reg' => $reg]);
+            $released += $stmt->rowCount();
+        }
+
+        return $released;
+    }
+
+    /** @return array<string, string> "suspended" or "released" by registration number; only suspended ones when $withReleased is false */
+    public function suspended(int $eventId, bool $withReleased = true): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT reg_no, CASE WHEN released_at IS NULL THEN 'suspended' ELSE 'released' END AS state
+             FROM provider_suspensions WHERE event_id = :event" . ($withReleased ? '' : ' AND released_at IS NULL')
         );
         $stmt->execute([':event' => $eventId]);
 
-        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
     /** Records the clearance once; a second call changes nothing. Returns false when the event was already cleared. */

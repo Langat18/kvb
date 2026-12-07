@@ -1,9 +1,9 @@
 /* Provider check: tick all, filter, search and the count of ticked rows. No page logic beyond that. */
 (function () {
     'use strict';
-    var form = document.querySelector('form[data-pc]');
-    if (!form) { return; }
+    document.querySelectorAll('form[data-pc]').forEach(init);
 
+    function init(form) {
     var count = form.querySelector('[data-pc-count]');
     var rows = Array.prototype.slice.call(form.querySelectorAll('[data-pc-row]'));
     var kind = 'all';
@@ -50,6 +50,7 @@
     }
 
     refresh();
+    }
 })();
 
 /* Provider check: runs a long job (asking PMS, registering people) a few at a time so no request runs long. */

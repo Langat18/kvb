@@ -142,12 +142,12 @@ final class ProviderCheck
     /**
      * Numbers in the sheet that matched nobody, one line per number, with the one registered person it most likely means.
      *
-     * @return list<array{ref: string, rows: int, suggestion: ?string, suggestion_name: ?string, pms_status: ?string, pms_reg_no: ?string, pms_name: ?string}>
+     * @return list<array{ref: string, rows: int, suggestion: ?string, suggestion_name: ?string, pms_status: ?string, pms_reg_no: ?string, pms_name: ?string, pms_note: ?string}>
      */
     public function unmatched(int $uploadId, int $eventId): array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT member_ref, COUNT(*) AS rows, MAX(pms_status) AS pms_status, MAX(pms_reg_no) AS pms_reg_no, MAX(pms_name) AS pms_name
+            "SELECT member_ref, COUNT(*) AS rows, MAX(pms_status) AS pms_status, MAX(pms_reg_no) AS pms_reg_no, MAX(pms_name) AS pms_name, MAX(pms_note) AS pms_note
              FROM provider_upload_rows
              WHERE upload_id = :u AND reg_no IS NULL AND resolution = 'auto' GROUP BY member_ref ORDER BY member_ref"
         );
@@ -165,7 +165,7 @@ final class ProviderCheck
             }
             $out[] = [
                 'ref' => (string) $r['member_ref'], 'rows' => (int) $r['rows'], 'suggestion' => $suggestion, 'suggestion_name' => $personName,
-                'pms_status' => $r['pms_status'], 'pms_reg_no' => $r['pms_reg_no'], 'pms_name' => $r['pms_name'],
+                'pms_status' => $r['pms_status'], 'pms_reg_no' => $r['pms_reg_no'], 'pms_name' => $r['pms_name'], 'pms_note' => $r['pms_note'],
             ];
         }
 
@@ -273,11 +273,43 @@ final class ProviderCheck
         return array_map(static fn(array $r): array => ['reg_no' => $r['reg_no'], 'name' => $r['name'], 'day' => $r['day'], 'points' => (float) $r['points'], 'reason' => $r['reason']], $stmt->fetchAll());
     }
 
+    /** Matches numbers that have become registered since the upload, for example after staff registered the person. Returns how many numbers were matched. */
+    public function rematch(int $uploadId, int $eventId): int
+    {
+        $registered = $this->registeredNumbers($eventId);
+        $pending    = $this->pdo->prepare("SELECT DISTINCT member_ref FROM provider_upload_rows WHERE upload_id = :u AND reg_no IS NULL AND resolution = 'auto'");
+        $pending->execute([':u' => $uploadId]);
+        $update = $this->pdo->prepare("UPDATE provider_upload_rows SET reg_no = :reg WHERE upload_id = :u AND member_ref = :ref AND reg_no IS NULL AND resolution = 'auto'");
+
+        $matched = 0;
+        foreach ($pending->fetchAll(PDO::FETCH_COLUMN) as $ref) {
+            $reg = $this->match((string) $ref, $registered);
+            if ($reg !== null) {
+                $update->execute([':reg' => $reg, ':u' => $uploadId, ':ref' => $ref]);
+                $matched++;
+            }
+        }
+
+        return $matched;
+    }
+
+    /** Keeps one of the figures the sheet gives a person for a day and sets the others aside. */
+    public function chooseFigure(int $uploadId, string $regNo, int $dayNo, float $points): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE provider_upload_rows SET resolution = 'skipped'
+             WHERE upload_id = :u AND reg_no = :reg AND day_no = :day AND file_points <> :points AND resolution <> 'skipped'"
+        );
+        $stmt->execute([':u' => $uploadId, ':reg' => $regNo, ':day' => $dayNo, ':points' => number_format($points, 1, '.', '')]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     /**
      * Sheet against system, per person per day, for people who attended virtually (or have no sign-in that day).
      * People with an on-site sign-in that day are never compared.
      *
-     * @return array{rows: list<array<string, mixed>>, agree: int, add: int, reduce: int, not_in_sheet: list<array<string, mixed>>, onsite: int, ambiguous: int}
+     * @return array{rows: list<array<string, mixed>>, agree: int, add: int, reduce: int, not_in_sheet: list<array<string, mixed>>, onsite: int, ambiguous: int, conflicts: list<array<string, mixed>>}
      */
     public function compare(int $uploadId, array $event): array
     {
@@ -295,7 +327,7 @@ final class ProviderCheck
         $held   = $this->heldByDay($eventId);
         $method = $this->methodByDay($eventId);
 
-        $result = ['rows' => [], 'agree' => 0, 'add' => 0, 'reduce' => 0, 'not_in_sheet' => [], 'onsite' => 0, 'ambiguous' => 0];
+        $result = ['rows' => [], 'agree' => 0, 'add' => 0, 'reduce' => 0, 'not_in_sheet' => [], 'onsite' => 0, 'ambiguous' => 0, 'conflicts' => []];
         $seen   = [];
         $days   = [];
 
@@ -311,6 +343,7 @@ final class ProviderCheck
 
             if (Points::tenths($r['low']) !== Points::tenths($r['high'])) {
                 $result['ambiguous']++;
+                $result['conflicts'][] = ['reg_no' => $r['reg_no'], 'day_no' => (int) $r['day_no'], 'date' => $date, 'low' => Points::tenths($r['low']) / 10.0, 'high' => Points::tenths($r['high']) / 10.0];
                 continue;
             }
             if (($method[$key] ?? null) === 'onsite') {
@@ -333,7 +366,7 @@ final class ProviderCheck
 
         foreach ($method as $key => $m) {
             [$reg, $date] = explode('|', $key);
-            if ($m === 'virtual' && isset($days[$date]) && !isset($seen[$key])) {
+            if ($m === 'virtual' && isset($days[$date]) && !isset($seen[$key]) && ($held[$key] ?? 0) > 0) {
                 $result['not_in_sheet'][] = ['reg_no' => $reg, 'date' => $date, 'system' => ($held[$key] ?? 0) / 10.0];
             }
         }
