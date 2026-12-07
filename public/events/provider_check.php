@@ -138,6 +138,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'choose') {
+        $post = (int) ($_POST['upload'] ?? 0);
+        if ($check->find($post, $eventId) !== null && preg_match('/^[A-Za-z0-9]{1,12}$/', (string) ($_POST['reg_no'] ?? '')) === 1) {
+            $check->chooseFigure($post, (string) $_POST['reg_no'], (int) ($_POST['day'] ?? 0), (float) ($_POST['points'] ?? 0));
+        }
+        header('Location: ' . $self . '&upload=' . $post . '#figures');
+        exit;
+    }
+
+    if ($action === 'release') {
+        $post = (int) ($_POST['upload'] ?? 0);
+        $regs = [];
+        foreach ((array) ($_POST['keys'] ?? []) as $k) {
+            if (is_string($k) && preg_match('/^([A-Za-z0-9]{1,12})\|\d{4}-\d{2}-\d{2}$/', $k, $m) === 1) {
+                $regs[] = $m[1];
+            }
+        }
+        try {
+            if ($regs === []) {
+                throw new ProviderSheetException('Tick at least one person to release.');
+            }
+            $count = $clearance->release($eventId, $regs, (int) $user['id'], trim((string) ($_POST['note'] ?? '')));
+            $_SESSION['provider_success'] = $count . ' released to PMS with their points as they are.';
+        } catch (ProviderSheetException | \InvalidArgumentException $e) {
+            $_SESSION['provider_error'] = $e->getMessage();
+        }
+        header('Location: ' . $self . '&upload=' . $post . '#absent');
+        exit;
+    }
+
     if ($action === 'apply') {
         $post = (int) ($_POST['upload'] ?? 0);
         if ($check->find($post, $eventId) !== null) {
@@ -151,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $done['added'] . ' added, ' . $done['reduced'] . ' reduced'
                         . ($done['unchanged'] + $done['refused'] > 0 ? ', ' . ($done['unchanged'] + $done['refused']) . ' left as they were' : '') . '.'
                         . ($done['sent_to_pms'] > 0 ? ' ' . $done['sent_to_pms'] . ' of these were already sent to PMS and are listed there for correction.' : '')
-                        . ($done['cleared'] ? ' Virtual points can now go to PMS.' : ' Deal with the numbers not matched to release virtual points.')
+                        . ($done['cleared'] ? ' Points can now go to PMS, apart from anyone left suspended.' : ' Deal with the numbers not matched to release virtual points.')
                     );
                 } catch (\Throwable $e) {
                     $_SESSION['provider_error'] = 'A system error occurred. Nothing was changed.';
@@ -169,11 +199,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($check->find($post, $eventId) === null) {
                     throw new ProviderSheetException('Open a checked sheet first.');
                 }
-                if ($check->unmatched($post, $eventId) !== []) {
-                    throw new ProviderSheetException('Use or skip the numbers that were not matched first.');
-                }
-                $clearance->clear($eventId, (int) $user['id'], ProviderClearance::CHECKED, $post, '');
-                $_SESSION['provider_success'] = 'Check completed. Virtual points can now go to PMS.';
+                $left = count($check->unmatched($post, $eventId));
+                (new ProviderApply())->complete($post, $event, (int) $user['id'], $left > 0 ? $left . ' number(s) from the sheet left without points' : '');
+                $_SESSION['provider_success'] = 'Check completed. Points can now go to PMS, apart from anyone left suspended.';
             } else {
                 $note = trim((string) ($_POST['note'] ?? ''));
                 if ($note === '') {
@@ -221,6 +249,8 @@ unset($_SESSION['provider_success'], $_SESSION['provider_error']);
 $upload = $uploadId > 0 ? $check->find($uploadId, $eventId) : null;
 
 if ($upload) {
+    $check->rematch($uploadId, $eventId);
+    $suspension = $clearance->suspended($eventId);
     $comparison = $check->compare($uploadId, $event);
     $unmatched  = $check->unmatched($uploadId, $eventId);
     $applied    = $check->adjustments($uploadId);
@@ -276,7 +306,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <strong><?= $cleared['kind'] === ProviderClearance::WAIVED ? 'Released without a sheet' : 'Check completed' ?></strong>
             <div class="pc-muted"><?= $h(date('d M Y, H:i', strtotime((string) $cleared['cleared_at']))) ?><?= $cleared['staff_name'] ? ' &middot; ' . $h($cleared['staff_name']) : '' ?><?= $cleared['note'] !== '' ? ' &middot; ' . $h($cleared['note']) : '' ?></div>
         </div>
-        <span class="pc-ok">Virtual points can go to PMS</span>
+        <span class="pc-ok">Points can go to PMS</span>
     </section>
 <?php endif; ?>
 
@@ -365,7 +395,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
         $pmsPending = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === null));
         $pmsFound   = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === 'found'));
         $pmsMissing = count(array_filter($unmatched, static fn(array $u): bool => $u['pms_status'] === 'not_found'));
-        $pmsLabel   = ['not_found' => 'Not in PMS', 'ambiguous' => 'More than one in PMS', 'review' => 'Register from Register a Person'];
+        $pmsLabel   = ['not_found' => 'Not in PMS', 'ambiguous' => 'More than one in PMS'];
     ?>
     <section class="sf-card" id="unmatched" data-pc-ajax="<?= $h($self) ?>" data-csrf="<?= $h(Auth::csrfToken()) ?>" data-upload="<?= (int) $uploadId ?>">
         <div class="sf-card-h">
@@ -391,8 +421,9 @@ require __DIR__ . '/../templates/sidebar_data.php';
                     <tr>
                         <td><?= $h($u['ref']) ?></td>
                         <td>
-                            <?php if ($u['pms_status'] === 'found'): ?>
+                            <?php if ($u['pms_status'] === 'found' || $u['pms_status'] === 'review'): ?>
                                 <?= $h($u['pms_name']) ?> <span class="pc-muted pc-mono"><?= $h($u['pms_reg_no']) ?></span>
+                                <?php if ($u['pms_note']): ?><div class="pc-muted"><?= $h($u['pms_note']) ?></div><?php endif; ?>
                             <?php elseif ($u['pms_status'] !== null): ?>
                                 <span class="pc-tag"><?= $h($pmsLabel[$u['pms_status']] ?? '') ?></span>
                             <?php else: ?><span class="pc-muted">Not checked</span><?php endif; ?>
@@ -404,6 +435,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                                 <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
                                 <input type="hidden" name="ref" value="<?= $h($u['ref']) ?>">
                                 <?php if ($u['pms_status'] === 'found'): ?><button name="action" value="pms_register" class="btn btn-primary btn-sm">Register</button><?php endif; ?>
+                                <?php if ($u['pms_status'] === 'review' && $u['pms_reg_no']): ?><a class="btn btn-primary btn-sm" href="<?= $h('/events/register_for.php?token=' . urlencode($token) . '&reg_no=' . urlencode((string) $u['pms_reg_no']) . '&name=' . urlencode((string) $u['pms_name']) . '&upload=' . (int) $uploadId) ?>">Add details</a><?php endif; ?>
                                 <?php if ($u['suggestion']): ?><button name="action" value="use" class="btn btn-ghost btn-sm">Use</button><?php endif; ?>
                                 <input type="text" name="reg_no" class="pc-reg" placeholder="Reg no" maxlength="12" aria-label="Registration number for <?= $h($u['ref']) ?>">
                                 <button name="action" value="match" class="btn btn-ghost btn-sm">Match</button>
@@ -418,7 +450,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </section>
     <?php endif; ?>
 
-    <?php if ($diffRows || $absent): ?>
+    <?php if ($diffRows): ?>
     <form method="POST" action="<?= $h($self) ?>" id="pc-apply" data-pc>
         <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
         <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
@@ -462,9 +494,53 @@ require __DIR__ . '/../templates/sidebar_data.php';
         </section>
         <?php endif; ?>
 
-        <?php if ($absent): ?>
+
+        <div class="pc-bar">
+            <span class="pc-muted" data-pc-count>0 selected</span>
+            <button name="action" value="apply" class="btn btn-primary" data-confirm="Apply the ticked changes to the points?">Apply selected</button>
+        </div>
+    </form>
+    <?php endif; ?>
+
+    <?php if ($comparison['conflicts']): ?>
+    <section class="sf-card" id="figures">
+        <div class="sf-card-h"><h2>Two figures in the sheet (<?= count($comparison['conflicts']) ?>)</h2><span class="pc-muted">Choose the one to use</span></div>
+        <div class="pc-scroll">
+            <table class="data-table no-wrap no-cards">
+                <thead><tr><th>Person</th><th>Day</th><th>Use</th></tr></thead>
+                <tbody>
+                <?php foreach ($comparison['conflicts'] as $c): ?>
+                    <tr>
+                        <td><?= $h($names[$c['reg_no']] ?? '') ?> <span class="pc-muted pc-mono"><?= $h($c['reg_no']) ?></span></td>
+                        <td>Day <?= (int) $c['day_no'] ?></td>
+                        <td>
+                            <form method="POST" action="<?= $h($self) ?>" class="pc-inline">
+                                <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
+                                <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
+                                <input type="hidden" name="reg_no" value="<?= $h($c['reg_no']) ?>">
+                                <input type="hidden" name="day" value="<?= (int) $c['day_no'] ?>">
+                                <button name="points" value="<?= $h(number_format($c['low'], 1, '.', '')) ?>" class="btn btn-ghost btn-sm"><?= \VetBoard\Points::format($c['low']) ?></button>
+                                <button name="points" value="<?= $h(number_format($c['high'], 1, '.', '')) ?>" class="btn btn-ghost btn-sm"><?= \VetBoard\Points::format($c['high']) ?></button>
+                                <input type="hidden" name="action" value="choose">
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <?php endif; ?>
+
+    <?php if ($absent): ?>
+    <form method="POST" action="<?= $h($self) ?>" id="absent" data-pc>
+        <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
+        <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
         <section class="sf-card">
-            <div class="sf-card-h"><h2>Not in the sheet (<?= count($absent) ?>)</h2><span class="pc-muted">Tick to take that day to 0</span></div>
+            <div class="sf-card-h">
+                <h2>Not in the sheet (<?= count($absent) ?>)</h2>
+                <span class="pc-muted"><?= $cleared ? 'Suspended from PMS until you decide' : 'They will stay suspended after the check' ?></span>
+            </div>
             <div class="pc-scroll">
                 <table class="data-table no-wrap no-cards">
                     <thead><tr>
@@ -473,26 +549,37 @@ require __DIR__ . '/../templates/sidebar_data.php';
                     </tr></thead>
                     <tbody>
                     <?php foreach ($absent as $r): ?>
+                        <?php $state = $suspension[$r['reg_no']] ?? null; ?>
                         <tr>
-                            <td class="pc-tick"><input type="checkbox" name="keys[]" value="<?= $h($r['reg_no'] . '|' . $r['date']) ?>" data-pc-row="absent" aria-label="Take <?= $h($r['reg_no']) ?> to 0"></td>
+                            <td class="pc-tick"><?php if ($state !== 'released'): ?><input type="checkbox" name="keys[]" value="<?= $h($r['reg_no'] . '|' . $r['date']) ?>" data-pc-row="absent" aria-label="Choose <?= $h($r['reg_no']) ?>"><?php endif; ?></td>
                             <td><?= $h($names[$r['reg_no']] ?? '') ?> <span class="pc-muted pc-mono"><?= $h($r['reg_no']) ?></span></td>
                             <td><?= $h(date('d M', strtotime($r['date']))) ?></td>
                             <td class="pc-n"><?= \VetBoard\Points::format($r['system']) ?></td>
-                            <td><?php if (isset($inPms[$r['reg_no']])): ?><span class="pc-tag pc-tag-warn">Sent to PMS</span><?php endif; ?></td>
+                            <td>
+                                <?php if ($state === 'suspended'): ?><span class="pc-tag pc-tag-warn">Suspended</span><?php endif; ?>
+                                <?php if ($state === 'released'): ?><span class="pc-tag">Released</span><?php endif; ?>
+                                <?php if (isset($inPms[$r['reg_no']])): ?><span class="pc-tag pc-tag-warn">Sent to PMS</span><?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
         </section>
-        <?php endif; ?>
-
         <div class="pc-bar">
             <span class="pc-muted" data-pc-count>0 selected</span>
-            <button name="action" value="apply" class="btn btn-primary" data-confirm="Apply the ticked changes to the points?">Apply selected</button>
+            <div class="pc-tools">
+                <?php if ($cleared): ?>
+                    <input type="text" name="note" class="pc-search" maxlength="300" placeholder="Reason to release" aria-label="Reason to release">
+                    <button name="action" value="release" class="btn btn-ghost" data-confirm="Release the ticked people to PMS with their points as they are?">Release, keep points</button>
+                <?php endif; ?>
+                <button name="action" value="apply" class="btn btn-primary" data-confirm="Take the ticked days to 0?">Take to 0</button>
+            </div>
         </div>
     </form>
-    <?php elseif (!$unmatched): ?>
+    <?php endif; ?>
+
+    <?php if (!$diffRows && !$absent && !$comparison['conflicts'] && !$unmatched): ?>
     <section class="sf-card pc-pad"><span class="pc-ok">Nothing to change. The system agrees with the sheet.</span></section>
     <?php endif; ?>
 
@@ -526,7 +613,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <form method="POST" action="<?= $h($self) ?>" class="pc-inline">
                 <input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>">
                 <input type="hidden" name="upload" value="<?= (int) $uploadId ?>">
-                <button name="action" value="clear" class="btn btn-primary"<?= $unmatched ? ' disabled' : '' ?> data-confirm="Mark this check complete and let virtual points go to PMS?">Mark check complete</button>
+                <button name="action" value="clear" class="btn btn-primary" data-confirm="<?= $unmatched ? $h(count($unmatched) . ' number(s) from the sheet will get no points. ') : '' ?>Mark this check complete and let points go to PMS?">Mark check complete</button>
             </form>
         <?php endif; ?>
         <a href="<?= $h($self) ?>" class="btn btn-ghost">Upload a different sheet</a>

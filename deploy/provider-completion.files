@@ -1,0 +1,8 @@
+public/assets/js/provider-check.js
+public/events/provider_check.php
+public/events/register_for.php
+public/events/pms_points.php
+src/VetBoard/ProviderCheck.php
+src/VetBoard/ProviderPmsCheck.php
+src/VetBoard/ProviderClearance.php
+src/VetBoard/ProviderApply.php

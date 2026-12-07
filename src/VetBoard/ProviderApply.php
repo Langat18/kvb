@@ -72,7 +72,7 @@ final class ProviderApply
             }
 
             if ($this->check->unmatched($uploadId, $eventId) === []) {
-                (new ProviderClearance($this->pdo))->clear($eventId, $staffId, ProviderClearance::CHECKED, $uploadId, '');
+                $this->complete($uploadId, $event, $staffId, '');
                 $result['cleared'] = true;
             }
 
@@ -93,6 +93,36 @@ final class ProviderApply
         ));
 
         return $result;
+    }
+
+    /**
+     * Completes the check: virtual points can go to PMS, except for virtual attendees the sheet does not list,
+     * who stay suspended until staff decide what to do with them.
+     */
+    public function complete(int $uploadId, array $event, int $staffId, string $note): void
+    {
+        $eventId   = (int) $event['id'];
+        $clearance = new ProviderClearance($this->pdo);
+        $absent    = array_column($this->check->compare($uploadId, $event)['not_in_sheet'], 'reg_no');
+
+        $ownsTransaction = !$this->pdo->inTransaction();
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            if ($clearance->clear($eventId, $staffId, ProviderClearance::CHECKED, $uploadId, $note)) {
+                $clearance->suspend($eventId, $uploadId, $absent);
+            }
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /** @return int|null the change in tenths (0 when nothing needed changing), or null when the row cannot be applied */

@@ -104,6 +104,7 @@ $activityOk = $formatOk && $pms !== null && $pms['status'] === PmsClient::FOUND;
 $regList  = array_column($rows, 'reg_no');
 $clearance = new \VetBoard\ProviderClearance();
 $awaiting  = array_flip($clearance->awaiting($eventId));
+$cleared   = $clearance->find($eventId);
 
 $flash = $_SESSION['pp_flash'] ?? null;
 unset($_SESSION['pp_flash']);
@@ -305,7 +306,7 @@ if (!$canSend) { $sendBlockers[] = 'Sending to PMS is switched off.'; }
 if (!$activityOk) { $sendBlockers[] = 'The activity number is missing or not confirmed by PMS.'; }
 if ($today < $endDate) { $sendBlockers[] = 'The event has not ended yet (' . $endDate . ').'; }
 if ($cnt['unchecked'] > 0) { $sendBlockers[] = 'Check the practitioners against PMS first.'; }
-if ($cnt['ready'] === 0) { $sendBlockers[] = $cnt['awaiting'] > 0 ? 'Virtual points are waiting for the provider check.' : 'There is nothing left to send.'; }
+if ($cnt['ready'] === 0) { $sendBlockers[] = $cnt['awaiting'] > 0 ? $cleared ? 'The remaining people are suspended.' : 'Points are waiting for the provider check.' : 'There is nothing left to send.'; }
 
 $h = static fn($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
 $fmtPoints = static fn(float $v): string => number_format($v, fmod($v, 1.0) === 0.0 ? 0 : 1);
@@ -316,7 +317,7 @@ $readyPts  = array_sum(array_map(static fn($r) => $r['state'] === 'ready' ? (flo
 $checked   = $total - $cnt['unchecked'];
 $withSugg  = count(array_filter($rows, static fn($r) => $r['state'] === 'excluded' && $r['sugg']));
 $idLabel   = ['match' => 'ID matches', 'partial' => 'ID starts the same', 'differs' => 'ID differs', 'none' => 'no ID to compare'];
-$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'awaiting' => 'Awaiting provider check', 'ready' => 'Ready'];
+$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'awaiting' => $cleared ? 'Suspended' : 'Awaiting provider check', 'ready' => 'Ready'];
 
 $breadcrumbs = [
     ['label' => 'Dashboard', 'url' => '/index.php'],
@@ -421,10 +422,13 @@ require __DIR__ . '/../templates/sidebar_data.php';
     </section>
     <?php endif; ?>
 
-    <?php $cleared = $clearance->find($eventId); ?>
     <?php if ($cnt['awaiting'] > 0): ?>
     <section class="pp-flash warn" aria-label="Awaiting the provider check">
-        <b><?= $cnt['awaiting'] ?> practitioner(s) with virtual attendance are held back.</b> Their points are sent once the provider's sheet has been checked.
+        <?php if ($cleared): ?>
+        <b><?= $cnt['awaiting'] ?> virtual attendee(s) are suspended.</b> The provider's sheet does not list them. Decide on them in Provider Check.
+        <?php else: ?>
+        <b>Virtual points are held back until the provider check is completed.</b> Virtual attendees wait for it; on-site attendees can be sent now.
+        <?php endif; ?>
         <?php if (Auth::can('verify_provider_points')): ?><a class="pp-btn" href="/events/provider_check.php?token=<?= $viewToken ?>">Open Provider Check</a><?php endif; ?>
     </section>
     <?php elseif ($cleared): ?>
@@ -449,7 +453,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <div class="pp-step">
                 <span class="k">2 &middot; Review</span>
                 <span class="big"><?= $cnt['ready'] ?> ready</span>
-                <span class="pp-note"><?= $cnt['sent'] ?> already sent &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['awaiting'] ? ' &middot; ' . $cnt['awaiting'] . ' awaiting provider check' : '' ?><?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
+                <span class="pp-note"><?= $cnt['sent'] ?> already sent &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['awaiting'] ? ' &middot; ' . $cnt['awaiting'] . ' held back' : '' ?><?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
                 <?php if ($withSugg > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $withSugg ?> not-in-PMS have possible matches to review</span><?php endif; ?>
                 <?php if ($flaggedPending > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $flaggedPending ?> flagged sign-in(s) still unreviewed, not included</span><?php endif; ?>
                 <div class="actions">

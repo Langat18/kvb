@@ -282,15 +282,19 @@ try {
     $cl = new \VetBoard\ProviderClearance($pdo);
     $staffId = (int) $one("INSERT INTO staff (name, email, password_hash, role_id) VALUES ('Clearance Staff', ?, 'x', (SELECT id FROM roles ORDER BY id LIMIT 1)) RETURNING id", [$uid() . '@staff.test']);
     $held = $cl->awaiting($evC);
-    $check('everyone with virtual points is held back', array_diff([$PA, $PB, $PD, $PE], $held) === [] && count($held) === 4);
-    $check('an on-site attendee is not held', !in_array($PC, $held, true));
-    $check('an event with no virtual points holds nobody', $cl->awaiting($evP) === [] || !in_array($PC, $cl->awaiting($evP), true));
+    $onsiteOnly = (int) $one("SELECT count(*) FROM points_ledger pl WHERE pl.event_id = ? AND NOT EXISTS (SELECT 1 FROM attendance a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = pl.event_id AND r.reg_no = pl.reg_no AND a.method = 'virtual')", [$evC]);
+    $check('before the check, virtual attendees are held and on-site-only people are not', $held !== [] && $onsiteOnly > 0 && count($held) === (int) $one('SELECT count(DISTINCT reg_no) FROM points_ledger WHERE event_id = ?', [$evC]) - $onsiteOnly);
+    $evO = $event();
+    $ridO = $register($evO, $PC);
+    $aidO = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'onsite', ?) RETURNING id", [$ridO, $session($evO, 'Day', '3'), $day1]);
+    $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind) VALUES (?, ?, ?, 3, 'test', 'attendance')")->execute([$aidO, $PC, $evO]);
+    $check('an event with no virtual attendance holds nobody', $cl->awaiting($evO) === []);
     $check('a waiver without a reason is refused', (static function () use ($cl, $evC, $staffId): bool {
         try { $cl->clear($evC, $staffId, 'waived', null, '  '); } catch (\InvalidArgumentException $e) { return true; }
         return false;
     })());
     $check('the check can be completed once', $cl->clear($evC, $staffId, 'checked', $up, '') === true && $cl->clear($evC, $staffId, 'checked', $up, '') === false);
-    $check('a cleared event holds nobody', $cl->awaiting($evC) === [] && $cl->find($evC)['kind'] === 'checked');
+    $check('a cleared event holds nobody who was not suspended', $cl->awaiting($evC) === [] && $cl->find($evC)['kind'] === 'checked');
     $evW = $event();
     $check('a waiver with a reason is recorded', $cl->clear($evW, $staffId, 'waived', null, 'Provider sent no sheet') && $cl->find($evW)['note'] === 'Provider sent no sheet');
     $sender = new PmsPointsSender(null, $pdo);
@@ -340,6 +344,36 @@ try {
     $check('skipping all leaves nothing unmatched', $pc->skipAll($up2) === 1 && $pc->unmatched($up2, $evC) === []);
     $check('names are looked up for the people listed', count($pc->names([$PA, $PB])) === 2 && $pc->names([]) === []);
     $check('the check is cleared once nothing is unmatched', $apply->apply($up2, $evCRow, [], $staffId)['cleared'] === true && $cl->find($evC) !== null);
+
+    // ---- People missing from the sheet stay suspended after the check ----------------------------------
+    $evZ = $event();
+    $evZRow = ['id' => $evZ, 'start_date' => $day1, 'end_date' => $day2, 'event_code' => 'REG/CPD-A/0003/2026'];
+    $Z1 = 'VTA' . random_int(10000, 99999);
+    $Z2 = 'VTA' . random_int(10000, 99999);
+    foreach ([$Z1, $Z2] as $x) { $person($x); }
+    $sZ = $session($evZ, 'Virtual', '3');
+    foreach ([$Z1, $Z2] as $x) {
+        $ridZ = $register($evZ, $x);
+        $aidZ = (int) $one("INSERT INTO attendance (registration_id, session_id, method, attendance_date) VALUES (?, ?, 'virtual', ?) RETURNING id", [$ridZ, $sZ, $day1]);
+        $pdo->prepare("INSERT INTO points_ledger (attendance_id, reg_no, event_id, points, reason, kind) VALUES (?, ?, ?, 3, 'test', 'attendance')")->execute([$aidZ, $x, $evZ]);
+    }
+    $upZ = $pc->store($evZRow, null, str_repeat('e', 64), 'z.xlsx', ['code' => 'REG/CPD-A/0003/2026', 'rejected' => [], 'rows' => [
+        ['row' => 2, 'ref' => $Z1, 'day' => 1, 'points' => 3.0],
+        ['row' => 3, 'ref' => $Z1, 'day' => 1, 'points' => 2.0],
+    ]]);
+    $cmpZ = $pc->compare($upZ, $evZRow);
+    $check('two different figures for one person and day are reported with both', $cmpZ['ambiguous'] === 1 && $cmpZ['conflicts'][0]['low'] === 2.0 && $cmpZ['conflicts'][0]['high'] === 3.0);
+    $check('someone missing from the sheet is listed, someone with no points is not', array_column($cmpZ['not_in_sheet'], 'reg_no') === [$Z2]);
+    $check('choosing a figure sets the other aside', $pc->chooseFigure($upZ, $Z1, 1, 3.0) === true && $pc->compare($upZ, $evZRow)['ambiguous'] === 0 && $pc->compare($upZ, $evZRow)['agree'] === 1);
+    $check('before the check the virtual attendees are held', array_diff([$Z1, $Z2], $cl->awaiting($evZ)) === []);
+    (new \VetBoard\ProviderApply($pdo, $pc))->complete($upZ, $evZRow, $staffId, '');
+    $check('after the check only the person missing from the sheet stays suspended', $cl->awaiting($evZ) === [$Z2] && $cl->suspended($evZ) === [$Z2 => 'suspended']);
+    $check('a release needs a reason', (static function () use ($cl, $evZ, $Z2, $staffId): bool {
+        try { $cl->release($evZ, [$Z2], $staffId, ' '); } catch (\InvalidArgumentException $e) { return true; }
+        return false;
+    })());
+    $check('a released person goes to PMS with their points as they are', $cl->release($evZ, [$Z2], $staffId, 'Provider confirmed the attendance') === 1 && $cl->awaiting($evZ) === [] && $cl->suspended($evZ) === [$Z2 => 'released']);
+    $check('releasing twice changes nothing', $cl->release($evZ, [$Z2], $staffId, 'Again') === 0);
 
     // ---- Registration: one per person per event ---------------------------------------------
     $check('registering twice for the same event is refused by the database',
@@ -433,9 +467,12 @@ try {
         && (string) $one("SELECT name FROM participants WHERE reg_no = 'VTC92222'") === 'Full Record'
         && (string) $one("SELECT reg_no FROM provider_upload_rows WHERE upload_id = ? AND member_ref = 'VTC92222'", [$upM]) === 'VTC92222');
     $check('the registration says it came from the provider sheet', str_contains((string) $one("SELECT staff_note FROM registrations WHERE event_id = ? AND reg_no = 'VTC92222'", [$evM]), 'REG/CPD-A/0002/2026'));
+    $check('a PMS record with no email or phone is flagged straight away with the reason', ($byRef['VTC94444']['pms_status'] ?? '') === 'review' && str_contains((string) ($byRef['VTC94444']['pms_note'] ?? ''), 'email, phone'));
     $thin = $ppc->registerFound($upM, $evMRow, 'VTC94444', $staffId, '127.0.0.1');
-    $check('a PMS record with no email or phone is not registered', $thin['ok'] === false && str_contains($thin['message'], 'does not hold') && (int) $one("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND reg_no = 'VTC94444'", [$evM]) === 0);
-    $check('a number that cannot be registered is left for review, not retried', $ppc->registerBatch($upM, $evMRow, $staffId, '127.0.0.1')['left'] === 0 && (string) $one("SELECT MAX(pms_status) FROM provider_upload_rows WHERE upload_id = ? AND member_ref = 'VTC94444'", [$upM]) === 'review');
+    $check('such a person is not registered from PMS', $thin['ok'] === false && (int) $one("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND reg_no = 'VTC94444'", [$evM]) === 0);
+    $svc->register($evM, ['reg_no' => 'VTC94444', 'name' => 'Thin Record', 'id_number' => '66666666', 'email' => $uid() . '@thin.test', 'phone' => '0733000000', 'note' => 'Details collected from the attendee'], $staffId, '127.0.0.1');
+    $check('once staff register them the number is matched to them', $pc->rematch($upM, $evM) === 1 && (string) $one("SELECT reg_no FROM provider_upload_rows WHERE upload_id = ? AND member_ref = 'VTC94444'", [$upM]) === 'VTC94444');
+    $check('nothing is left waiting to be registered', $ppc->registerBatch($upM, $evMRow, $staffId, '127.0.0.1')['left'] === 0);
     $check('numbers PMS does not hold can be left out together', $ppc->skipNotInPms($upM) === 2);
     $cmpM = $pc->compare($upM, $evMRow);
     $check('the registered person is offered the sheet points', count(array_filter($cmpM['rows'], static fn($r) => $r['reg_no'] === 'VTC92222' && $r['system'] === 0.0 && $r['file'] === 8.0)) === 1);
