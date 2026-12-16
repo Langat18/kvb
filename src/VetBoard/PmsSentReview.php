@@ -23,7 +23,7 @@ final class PmsSentReview
              FROM (
                  SELECT DISTINCT ON (reg_no) reg_no, cpd_points
                  FROM pms_points_sends
-                 WHERE event_id = :event AND status <> 'failed'
+                 WHERE event_id = :event AND status NOT IN ('failed', 'retracted')
                  ORDER BY reg_no, id DESC
              ) s
              JOIN participants p ON p.reg_no = s.reg_no

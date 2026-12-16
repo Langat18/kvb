@@ -51,7 +51,7 @@ $byReason = [];
 $events = [];
 
 foreach ($stmt->fetchAll() as $r) {
-    if ($r['send_status'] === 'sent') {
+    if (in_array($r['send_status'], ['sent', 'retracted'], true)) {
         continue;
     }
 

@@ -484,6 +484,45 @@ try {
     $applyM = (new \VetBoard\ProviderApply($pdo, $pc))->apply($upM, $evMRow, ['VTC92222|' . $day1], $staffId);
     $check('applying credits a person who never signed in', $applyM['added'] === 1 && (string) $one("SELECT SUM(points) FROM points_ledger WHERE event_id = ? AND reg_no = 'VTC92222'", [$evM]) === '8.0');
 
+    // ---- Taking points back from PMS ------------------------------------------------------------------
+    @unlink(sys_get_temp_dir() . '/mock_pms_uploads.jsonl');
+    $rt   = new \VetBoard\PmsRetraction(new \VetBoard\PmsClient('http://127.0.0.1:' . $port, 'test', 3, 2), $pdo);
+    $evR  = $event();
+    $mkSend = static function (string $reg, string $pmsReg, string $status = 'sent', float $pts = 3.0, float $hrs = 9.0) use ($pdo, $evR, $one): int {
+        return (int) $one("INSERT INTO pms_points_sends (event_id, reg_no, pms_reg_no, activity_number, cpd_points, cpd_hours, status, batch_ref) VALUES (?, ?, ?, 'REG/CPD-A/0001/2026', ?, ?, ?, 'rt') RETURNING id", [$evR, $reg, $pmsReg, $pts, $hrs, $status]);
+    };
+    $sA = $mkSend('VTC90101', 'VTC90101');
+    $sB = $mkSend('VTC90102', 'VTC90102', 'sent', 2.5, 4.0);
+    $sC = $mkSend('VTC90103', 'VTC90103', 'uncertain');
+    $sD = $mkSend('VTC90104', 'VTX00001');
+    $sE = $mkSend('VTC90105', 'VTX00002');
+    $check('only sends PMS holds can be retracted', (static function () use ($rt, $evR, $sA, $sB, $sD, $sE): bool { $ids = array_map('intval', array_column($rt->retractable($evR), 'id')); sort($ids); $want = [$sA, $sB, $sD, $sE]; sort($want); return $ids === $want; })());
+    $check('a reason is required', (static function () use ($rt, $evR, $sA, $day2): bool {
+        try { $rt->retract($evR, [$sA], ' no', null, $day2, 'T', 'P'); } catch (\InvalidArgumentException $e) { return true; }
+        return false;
+    })());
+    $res = $rt->retract($evR, [$sA, $sB], 'Points were uploaded by hand', $staffId, $day2, 'Test activity', 'Provider');
+    $check('the reversals are accepted and counted', $res['retracted'] === 2 && $res['failed'] === 0 && $res['uncertain'] === 0);
+    $logged = array_map(static fn($l) => json_decode($l, true), array_filter(explode("\n", (string) @file_get_contents(sys_get_temp_dir() . '/mock_pms_uploads.jsonl'))));
+    $check('PMS received the same hours and points as negatives', count($logged) === 2 && $logged[0]['cpd_points'] === -3 && $logged[0]['cpd_hours'] === -9 && $logged[1]['cpd_points'] === -2.5);
+    $check('the serial number fits PMS and differs from the original upload', strlen($logged[0]['record_sn']) <= 10 && str_starts_with($logged[0]['record_sn'], 'R'));
+    $check('retracted sends are marked and no longer retractable', (string) $one('SELECT status FROM pms_points_sends WHERE id = ?', [$sA]) === 'retracted' && !in_array((string) $sA, array_column($rt->retractable($evR), 'id'), true));
+    $again = $rt->retract($evR, [$sA], 'Second attempt', $staffId, $day2, 'T', 'P');
+    $check('a send is never reversed twice', $again['retracted'] === 0 && $again['skipped'] === 1 && count($logged) === 2);
+    $check('the history keeps who and why', count($rt->history($evR)) === 2 && $rt->history($evR)[0]['reason'] === 'Points were uploaded by hand');
+    $check('an uncertain send is left alone', $rt->retract($evR, [$sC], 'Should not happen', $staffId, $day2, 'T', 'P')['skipped'] === 1);
+    $rej = $rt->retract($evR, [$sD], 'Rejected case', $staffId, $day2, 'T', 'P');
+    $check('a rejected reversal leaves the send as sent', $rej['failed'] === 1 && (string) $one('SELECT status FROM pms_points_sends WHERE id = ?', [$sD]) === 'sent');
+    $check('a rejected reversal can be tried again', $rt->retract($evR, [$sD], 'Try again', $staffId, $day2, 'T', 'P')['failed'] === 1);
+    $unc = $rt->retract($evR, [$sE], 'No answer case', $staffId, $day2, 'T', 'P');
+    $check('no answer from PMS is held as unclear', $unc['uncertain'] === 1 && $rt->unclear($evR) === 1);
+    $check('an unclear reversal is not sent again until released', $rt->retract($evR, [$sE], 'Again', $staffId, $day2, 'T', 'P')['retracted'] === 0 && $rt->releaseUncertain($evR) === 1 && $rt->unclear($evR) === 0);
+    $check('a retracted send no longer counts as sent to PMS', array_key_exists('VTC90101', $pc->sentToPms($evR)) === false && array_key_exists('VTC90104', $pc->sentToPms($evR)) === true);
+    $check('a retracted person is held back from a resend until allowed', (int) $one("SELECT COUNT(*) FROM pms_points_sends WHERE event_id = ? AND reg_no = 'VTC90101' AND status <> 'failed'", [$evR]) === 1);
+    $check('sending again can be allowed for a retracted person', $rt->allowResend($evR, [$sA, $sC]) === 1 && (string) $one('SELECT status FROM pms_points_sends WHERE id = ?', [$sA]) === 'failed');
+    $sA2 = $mkSend('VTC90101', 'VTC90101', 'sent', 1.0, 2.0);
+    $check('a person sent again can be reversed again', $rt->retract($evR, [$sA2], 'Corrected figure sent in error', $staffId, $day2, 'T', 'P')['retracted'] === 1);
+
     proc_terminate($mock);
     proc_close($mock);
 

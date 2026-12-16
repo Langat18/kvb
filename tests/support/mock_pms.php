@@ -2,6 +2,27 @@
 // A tiny stand-in for the KVB register, for tests only. Run: php -S 127.0.0.1:PORT tests/support/mock_pms.php
 // VTC91111 is held for ID 99999999, and a few other numbers are held for the provider-check tests; every other number is not found.
 header('Content-Type: application/json');
+if (str_ends_with((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/cpd-points/upload-points')) {
+    // Points uploads: every record is kept in a log file for the tests. VTX00001 is rejected, VTX00002 gets no answer.
+    $body = json_decode((string) file_get_contents('php://input'), true) ?: [];
+    $recs = $body['records'] ?? [];
+    foreach ($recs as $rec) {
+        file_put_contents(sys_get_temp_dir() . '/mock_pms_uploads.jsonl', json_encode($rec) . "\n", FILE_APPEND);
+    }
+    $regs = array_column($recs, 'kvb_reg_number');
+    if (in_array('VTX00002', $regs, true)) {
+        http_response_code(502);
+        echo 'Bad gateway';
+        return;
+    }
+    $errors = [];
+    if (in_array('VTX00001', $regs, true)) {
+        $errors[] = ['kvb_reg_number' => 'VTX00001', 'message' => 'Rejected'];
+    }
+    echo json_encode(['success' => true, 'processed' => count($recs) - count($errors), 'failed' => count($errors), 'errors' => $errors]);
+    return;
+}
+
 $reg = strtoupper((string) ($_GET['reg_number'] ?? ''));
 
 if ($reg === 'VTC91111') {
