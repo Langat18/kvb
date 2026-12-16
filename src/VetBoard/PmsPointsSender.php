@@ -505,7 +505,7 @@ final class PmsPointsSender
      * Reads PMS's reply for one batch.
      * @return array{0: array, 1: array<string,string>, 2: array<string,string>, 3: string} [sent, failed by pms reg, uncertain by pms reg, note]
      */
-    private function interpret(array $reply, array $rowOf, int $count): array
+    public static function interpret(array $reply, array $rowOf, int $count): array
     {
         $failed = [];
         $unsure = [];

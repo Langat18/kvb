@@ -239,7 +239,7 @@ $changedAfterSend = (new \VetBoard\PmsSentReview())->changedAfterSend($eventId);
 $res  = $sender->resolutions($regList);
 $done = $sender->sentFor($eventId);
 $sugg = $sender->suggestions($regList);
-$cnt  = ['ready' => 0, 'sent' => 0, 'excluded' => 0, 'unchecked' => 0, 'held' => 0, 'failed' => 0, 'awaiting' => 0];
+$cnt  = ['ready' => 0, 'sent' => 0, 'excluded' => 0, 'unchecked' => 0, 'held' => 0, 'failed' => 0, 'awaiting' => 0, 'retracted' => 0];
 
 foreach ($rows as &$r) {
     $x = $res[$r['reg_no']] ?? null;
@@ -250,6 +250,8 @@ foreach ($rows as &$r) {
 
     if ($d && $d['status'] === 'sent') {
         $r['state'] = 'sent';  $cnt['sent']++;
+    } elseif ($d && $d['status'] === 'retracted') {
+        $r['state'] = 'retracted'; $cnt['retracted']++;
     } elseif ($d && in_array($d['status'], ['pending', 'uncertain'], true)) {
         $r['state'] = 'held';  $cnt['held']++;
     } elseif (!$x) {
@@ -317,7 +319,7 @@ $readyPts  = array_sum(array_map(static fn($r) => $r['state'] === 'ready' ? (flo
 $checked   = $total - $cnt['unchecked'];
 $withSugg  = count(array_filter($rows, static fn($r) => $r['state'] === 'excluded' && $r['sugg']));
 $idLabel   = ['match' => 'ID matches', 'partial' => 'ID starts the same', 'differs' => 'ID differs', 'none' => 'no ID to compare'];
-$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'awaiting' => $cleared ? 'Suspended' : 'Awaiting provider check', 'ready' => 'Ready'];
+$labels    = ['sent' => 'Sent', 'held' => 'Outcome unclear', 'unchecked' => 'Not checked', 'excluded' => 'Not in PMS', 'awaiting' => $cleared ? 'Suspended' : 'Awaiting provider check', 'ready' => 'Ready', 'retracted' => 'Retracted'];
 
 $breadcrumbs = [
     ['label' => 'Dashboard', 'url' => '/index.php'],
@@ -338,61 +340,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= \VetBoard\Assets::version('/assets/css/style.css') ?>">
-<style nonce="<?= \VetBoard\Csp::nonce() ?>">
-.pp { --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --ok:#15803d; --ok-bg:#ecfdf3; --warn:#a16207; --warn-bg:#fffbeb; --warn-line:#fde68a; --bad:#b91c1c; --bad-bg:#fef2f2; --brand:var(--kvb-green-dark,#14532d); color:var(--ink); font-size:.9rem; line-height:1.5; max-width:1100px; }
-.pp *, .pp *::before, .pp *::after { box-sizing:border-box; }
-.pp-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem; }
-.pp-head h1 { margin:0; font-size:1.5rem; font-weight:700; letter-spacing:-.01em; }
-.pp-sub { margin:.2rem 0 0; color:var(--muted); font-size:.85rem; }
-.pp-sub b { color:var(--ink); font-weight:600; }
-.pp-card { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:1rem; overflow:hidden; }
-.pp-btn { display:inline-flex; align-items:center; gap:.4rem; padding:.5rem .95rem; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); font:inherit; font-size:.85rem; font-weight:600; text-decoration:none; cursor:pointer; }
-.pp-btn:hover { background:var(--soft); }
-.pp-btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
-.pp-btn.primary:hover { filter:brightness(1.1); }
-.pp-btn[disabled] { opacity:.5; cursor:not-allowed; }
-.pp-note { color:var(--muted); font-size:.8rem; }
-.pp-flash { padding:.75rem 1rem; border-radius:10px; margin-bottom:1rem; border:1px solid var(--line); }
-.pp-flash.ok { background:var(--ok-bg); color:var(--ok); } .pp-flash.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn); }
-.pp-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
-.pp-step { padding:1.1rem 1.25rem; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:.5rem; }
-.pp-step:last-child { border-right:0; }
-.pp-step .k { font-size:.7rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
-.pp-step .big { font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; }
-.pp-step .actions { margin-top:auto; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-.pp-bar { height:6px; background:#e2e8f0; border-radius:99px; overflow:hidden; } .pp-bar > i { display:block; height:100%; background:var(--brand); width:0; transition:width .2s; }
-.pp-confirm { display:flex; gap:.5rem; align-items:flex-start; font-size:.8rem; color:#334155; }
-.pp-confirm { font-weight:400; } .pp-confirm span { font-weight:400; } .pp-confirm input { margin-top:.2rem; width:auto; flex:none; }
-.pp-blockers { margin:0; padding:0; list-style:none; color:var(--warn); font-size:.8rem; }
-.pp-bar-t { display:flex; gap:.75rem; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:.8rem 1.1rem; border-bottom:1px solid var(--line); background:var(--soft); }
-.pp-chips { display:flex; gap:.4rem; flex-wrap:wrap; }
-.pp-chip { text-decoration:none; padding:.3rem .7rem; border-radius:99px; border:1px solid var(--line); background:#fff; font:inherit; font-size:.78rem; font-weight:600; color:var(--muted); cursor:pointer; }
-.pp-chip.on { background:var(--brand); border-color:var(--brand); color:#fff; }
-.pp-find { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
-.pp-search { width:min(260px,100%); padding:.42rem .7rem; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:.85rem; }
-.pp-scroll { max-height:560px; overflow:auto; }
-.pp-table { width:100%; border-collapse:separate; border-spacing:0; font-size:.86rem; }
-.pp-table th { position:sticky; top:0; background:#fff; text-align:left; padding:.55rem 1rem; font-size:.7rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); }
-.pp-table td { padding:.5rem 1rem; border-bottom:1px solid #f1f5f9; }
-.pp-table .n { text-align:right; font-variant-numeric:tabular-nums; }
-.pp-mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-.pp-badge { display:inline-block; padding:.1rem .55rem; border-radius:99px; font-size:.72rem; font-weight:600; background:var(--warn-bg); color:var(--warn); }
-.pp-badge.st-ready, .pp-badge.st-sent { background:var(--ok-bg); color:var(--ok); } .pp-badge.st-excluded { background:var(--bad-bg); color:var(--bad); }
-.pp-cands { margin-top:.35rem; display:flex; flex-direction:column; gap:.3rem; }
-.pp-cand { display:flex; gap:.5rem; align-items:flex-start; font-weight:400; font-size:.82rem; cursor:pointer; }
-.pp-cand input { width:auto; margin-top:.2rem; flex:none; }
-.pp-cand em { font-style:normal; font-size:.72rem; font-weight:600; padding:.05rem .45rem; border-radius:99px; background:var(--warn-bg); color:var(--warn); margin-left:.25rem; }
-.pp-cand em.g { background:var(--ok-bg); color:var(--ok); } .pp-cand em.r { background:var(--bad-bg); color:var(--bad); }
-.pp-approve { display:flex; gap:.75rem; align-items:center; padding:.7rem 1.1rem; border-bottom:1px solid var(--line); background:#fffbeb; }
-.pp [hidden] { display:none !important; }
-.pp-man { display:flex; gap:.4rem; margin-top:.4rem; align-items:center; }
-.pp-man input { width:9rem; padding:.3rem .55rem; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:.8rem; }
-.pp-man .pp-btn { padding:.3rem .65rem; font-size:.78rem; }
-.pp-man .pp-note { font-size:.75rem; }
-.pp-empty { padding:2rem; text-align:center; color:var(--muted); }
-@media (max-width:760px) { .pp-steps { grid-template-columns:1fr; } .pp-step { border-right:0; border-bottom:1px solid var(--line); } .pp-table th:nth-child(3), .pp-table td:nth-child(3) { display:none; } }
-@media print { .pp-steps, .pp-search, .pp-chips, .pp-head a { display:none; } .pp-scroll { max-height:none; } }
-</style>
+<?php require __DIR__ . '/../templates/pms_points_styles.php'; ?>
 </head>
 <body class="has-app-sidebar">
 <?php require __DIR__ . '/../templates/nav.php'; ?>
@@ -453,11 +401,12 @@ require __DIR__ . '/../templates/sidebar_data.php';
             <div class="pp-step">
                 <span class="k">2 &middot; Review</span>
                 <span class="big"><?= $cnt['ready'] ?> ready</span>
-                <span class="pp-note"><?= $cnt['sent'] ?> already sent &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['awaiting'] ? ' &middot; ' . $cnt['awaiting'] . ' held back' : '' ?><?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
+                <span class="pp-note"><?= $cnt['sent'] ?> already sent<?= $cnt['retracted'] ? ' &middot; ' . $cnt['retracted'] . ' retracted' : '' ?> &middot; <?= $cnt['excluded'] ?> not in PMS<?= $cnt['awaiting'] ? ' &middot; ' . $cnt['awaiting'] . ' held back' : '' ?><?= $cnt['held'] ? ' &middot; ' . $cnt['held'] . ' unclear' : '' ?></span>
                 <?php if ($withSugg > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $withSugg ?> not-in-PMS have possible matches to review</span><?php endif; ?>
                 <?php if ($flaggedPending > 0): ?><span class="pp-note" style="color:var(--warn)"><?= $flaggedPending ?> flagged sign-in(s) still unreviewed, not included</span><?php endif; ?>
                 <div class="actions">
                     <?php if ($cnt['excluded'] > 0): ?><a class="pp-btn" href="<?= $h($self) ?>&amp;export=excluded">Download not-in-PMS list</a><?php endif; ?>
+                    <?php if ($isReviewer && ($cnt['sent'] > 0 || $cnt['retracted'] > 0)): ?><a class="pp-btn" href="/events/pms_retract.php?token=<?= $viewToken ?>&amp;all=1">Retract points</a><?php endif; ?>
                     <?php if ($cnt['held'] > 0 && $isReviewer): ?>
                     <form method="post"><input type="hidden" name="csrf_token" value="<?= $h(Auth::csrfToken()) ?>"><input type="hidden" name="action" value="release">
                     <button class="pp-btn" data-confirm="Only do this after checking in PMS that these points were not credited. Continue?">Release <?= $cnt['held'] ?> unclear</button></form>
@@ -519,6 +468,7 @@ require __DIR__ . '/../templates/sidebar_data.php';
                 <td class="n"><b><?= $h($fmtPoints((float) $r['points'])) ?></b></td>
                 <td><span class="pp-badge st-<?= $h($r['state']) ?>"><?= $h($labels[$r['state']]) ?></span><?php
                     if ($r['pms_reg'] && $r['pms_reg'] !== $r['reg_no']) { echo ' <span class="pp-note">as ' . $h($r['pms_reg']) . '</span>'; }
+                    if ($r['state'] === 'sent' && $isReviewer) { echo ' <a class="pp-row-link" href="/events/pms_retract.php?token=' . $viewToken . '&amp;reg_no=' . urlencode($r['reg_no']) . '">Retract</a>'; }
                     if ($r['state'] === 'excluded') {
                         echo '<div class="pp-cands">';
                         foreach ($r['sugg'] as $c) {

@@ -110,7 +110,7 @@ final class PointsReduction
             (int) $staffId, Points::format($tenths / 10), $regNo, $eventId, $sessionId, $date
         ));
 
-        $sent = (bool) $this->scalar("SELECT EXISTS (SELECT 1 FROM pms_points_sends WHERE event_id = :event AND reg_no = :reg AND status <> 'failed')", [':event' => $eventId, ':reg' => $regNo]);
+        $sent = (bool) $this->scalar("SELECT EXISTS (SELECT 1 FROM pms_points_sends WHERE event_id = :event AND reg_no = :reg AND status NOT IN ('failed', 'retracted'))", [':event' => $eventId, ':reg' => $regNo]);
         $text = Points::format($tenths / 10) . ' point(s) taken away.';
 
         return $this->result(true, $sent ? $text . ' These points were already sent to PMS, so the change is listed for review.' : $text) + ['sent_to_pms' => $sent];

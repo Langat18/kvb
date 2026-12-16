@@ -279,7 +279,7 @@ final class ProviderCheck
     /** People of this event whose points were already sent to PMS. @return array<string, true> */
     public function sentToPms(int $eventId): array
     {
-        $stmt = $this->pdo->prepare("SELECT DISTINCT reg_no FROM pms_points_sends WHERE event_id = :event AND status <> 'failed'");
+        $stmt = $this->pdo->prepare("SELECT DISTINCT reg_no FROM pms_points_sends WHERE event_id = :event AND status NOT IN ('failed', 'retracted')");
         $stmt->execute([':event' => $eventId]);
 
         return array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
